@@ -1,0 +1,74 @@
+using FluentValidation;
+using Scalar.AspNetCore;
+using Serilog;
+
+// ── Bootstrap logger (antes de todo) ──────────────────────────
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .CreateBootstrapLogger();
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ── Serilog ───────────────────────────────────────────────────
+builder.Host.UseSerilog((ctx, services, config) =>
+{
+    config
+        .ReadFrom.Configuration(ctx.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        .Enrich.WithMachineName()
+        .WriteTo.Console(outputTemplate:
+            "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {Properties:j}{NewLine}{Exception}")
+        .WriteTo.File(
+            "logs/gamehub-.log",
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 5,
+            rollOnFileSizeLimit: true);
+});
+
+//======================================//
+//        INYECCIÓN DE SERVICIOS        //
+//======================================//
+
+builder.Services.AddConfiguration(builder.Configuration);
+builder.Services.AddDatabase(builder.Configuration);
+builder.Services.AddCache(builder.Configuration);
+builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.SetupCors(builder.Configuration);
+builder.Services.SetupOpenApi();
+
+// ── FluentValidation ──────────────────────────────────────────────────────
+builder.Services.AddValidatorsFromAssemblyContaining<Program>();
+
+builder.Services.AddApplicationServices();
+
+//=============================================//
+//        FIN DE INYECCIÓN DE SERVICIOS        //
+//=============================================//
+
+var app = builder.Build();
+await app.MigrateAndSeedAsync();
+
+// ── Middleware ────────────────────────────────────────────────
+app.UseSerilogRequestLogging();
+app.UseCors("DefaultPolicy");
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.DisableAgent();
+        options.AddPreferredSecuritySchemes("Bearer");
+    });
+}
+
+app.UseHttpsRedirection();
+
+// ── Endpoints ─────────────────────────────────────────────────
+app.MapAuthEndpoints();
+app.MapGet("/health", () => Results.Ok("healthy")).AllowAnonymous();
+app.Run();

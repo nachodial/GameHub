@@ -1,0 +1,55 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Runtime.Intrinsics.Arm;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Api.Enums;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+public class TokenService
+{
+    private readonly JwtOptions _jwtOptions;
+    public TokenService(
+        IOptions<JwtOptions> jwtOptions
+    )
+    {
+        _jwtOptions = jwtOptions.Value;
+    }
+
+    public string GenerateAccessToken(
+        User user,
+        IReadOnlyList<UserRole> roles)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.Key));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+        // Un claim por cada rol → permite RequireRole() y [Authorize(Roles="Admin")]
+        List<Claim> claims = [
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Nickname, user.Nickname),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim("isGuest", (roles.Count == 1 && roles[0] == UserRole.Guest).ToString().ToLowerInvariant()),
+            ..roles.Select(r => new Claim(ClaimTypes.Role, r.ToString()))
+        ];
+
+        // claims.AddRange(roles.Select(r => new Claim("role", r)));
+
+        var token = new JwtSecurityToken(
+            issuer: _jwtOptions.Issuer,
+            audience: _jwtOptions.Audience,
+            claims: claims,
+            expires: DateTime.UtcNow.AddMinutes(_jwtOptions.ExpiresInMinutes),
+            signingCredentials: credentials);
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    public (string token, string hash) GenerateRefreshToken()
+    {
+        var raw = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+
+        return (raw, hash);
+    }
+}
