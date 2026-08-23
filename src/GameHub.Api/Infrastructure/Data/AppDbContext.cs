@@ -10,6 +10,8 @@ public class AppDbContext : IdentityUserContext<Account, int>
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<LoginToken> LoginTokens => Set<LoginToken>();
     public DbSet<UserRoleAssignment> UserRoleAssignments => Set<UserRoleAssignment>();
+    public DbSet<Configuration> Configurations => Set<Configuration>();
+    public DbSet<UserConfigurationValues> UserConfigurationValues => Set<UserConfigurationValues>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
