@@ -70,5 +70,6 @@ app.UseHttpsRedirection();
 
 // ── Endpoints ─────────────────────────────────────────────────
 app.MapAuthEndpoints();
+app.MapConfigurationEndpoints();
 app.MapGet("/health", () => Results.Ok("healthy")).AllowAnonymous();
 app.Run();

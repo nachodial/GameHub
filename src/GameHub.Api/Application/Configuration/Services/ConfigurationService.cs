@@ -1,41 +1,270 @@
+using Api.Enums;
 using Microsoft.EntityFrameworkCore;
 
 public class ConfigurationService
 {
     private readonly AppDbContext _context;
+    private readonly ConfigurationValueValidatorFactory _validatorFactory;
 
-    public ConfigurationService(AppDbContext context)
+    public ConfigurationService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
     {
         _context = context;
+        _validatorFactory = validatorFactory;
     }
 
     public async Task<IResult> Index()
     {
-        return Results.Ok();
+        var configurations = await _context.Configurations
+            .AsNoTracking()
+            .Include(c => c.Options)
+            .OrderBy(c => c.Scope)
+            .ThenBy(c => c.Order)
+            .ThenBy(c => c.Name)
+            .ToListAsync();
+
+        return Results.Ok(configurations.Select(ToResponse));
     }
 
-    public async Task<IResult> show(int configId)
+    public async Task<IResult> Show(int configId)
     {
-        return Results.Ok();
+        var configuration = await _context.Configurations
+            .AsNoTracking()
+            .Include(c => c.Options)
+            .FirstOrDefaultAsync(c => c.Id == configId);
+
+        return configuration is null
+            ? Results.NotFound()
+            : Results.Ok(ToResponse(configuration));
     }
 
-    public async Task<IResult> Create(...)
+    public async Task<IResult> Create(CreateConfigurationRequest request)
     {
-        return Results.Ok();
+        if (await NameExistsAsync(request.Scope, request.Name))
+            return Results.Conflict("Ya existe una configuración con ese nombre para el scope indicado.");
+
+        var configuration = new Configuration
+        {
+            Scope = request.Scope,
+            Name = request.Name,
+            DisplayName = request.DisplayName,
+            Description = request.Description,
+            Required = request.Required,
+            Order = request.Order,
+            DefaultValue = request.DefaultValue,
+            DataType = request.DataType,
+            Validation = ToValidation(request.Validation),
+            Options = ToOptions(request.Options)
+        };
+
+        if (!IsValidConfigurationState(configuration, out var error))
+            return Results.BadRequest(new { error });
+
+        _context.Configurations.Add(configuration);
+        await _context.SaveChangesAsync();
+
+        return Results.Created($"/api/configurations/{configuration.Id}", ToResponse(configuration));
     }
 
-    public async Task<IResult> Update(...)
+    public async Task<IResult> Update(int configId, UpdateConfigurationRequest request)
     {
-        return Results.Ok();
+        var configuration = await _context.Configurations
+            .Include(c => c.Options)
+            .FirstOrDefaultAsync(c => c.Id == configId);
+
+        if (configuration is null)
+            return Results.NotFound();
+
+        var nextScope = request.Scope ?? configuration.Scope;
+        var nextName = request.Name ?? configuration.Name;
+
+        if (await NameExistsAsync(nextScope, nextName, configId))
+            return Results.Conflict("Ya existe una configuración con ese nombre para el scope indicado.");
+
+        if (request.Scope.HasValue)
+            configuration.Scope = request.Scope.Value;
+        if (request.Name is not null)
+            configuration.Name = request.Name;
+        if (request.DisplayName is not null)
+            configuration.DisplayName = request.DisplayName;
+        if (request.Description is not null)
+            configuration.Description = request.Description;
+        if (request.Required.HasValue)
+            configuration.Required = request.Required.Value;
+        if (request.Order.HasValue)
+            configuration.Order = request.Order.Value;
+        if (request.DefaultValue is not null)
+            configuration.DefaultValue = request.DefaultValue;
+        if (request.DataType.HasValue)
+            configuration.DataType = request.DataType.Value;
+        if (request.Validation is not null)
+            configuration.Validation = ToValidation(request.Validation);
+
+        if (!IsValidConfigurationState(configuration, out var error))
+            return Results.BadRequest(new { error });
+
+        await _context.SaveChangesAsync();
+        return Results.Ok(ToResponse(configuration));
     }
 
-    public async Task<IResult> Replace(...)
+    public async Task<IResult> Replace(int configId, ReplaceConfigurationRequest request)
     {
-        return Results.Ok();
+        var configuration = await _context.Configurations
+            .Include(c => c.Options)
+            .FirstOrDefaultAsync(c => c.Id == configId);
+
+        if (configuration is null)
+            return Results.NotFound();
+
+        if (await NameExistsAsync(request.Scope, request.Name, configId))
+            return Results.Conflict("Ya existe una configuración con ese nombre para el scope indicado.");
+
+        configuration.Scope = request.Scope;
+        configuration.Name = request.Name;
+        configuration.DisplayName = request.DisplayName;
+        configuration.Description = request.Description;
+        configuration.Required = request.Required;
+        configuration.Order = request.Order;
+        configuration.DefaultValue = request.DefaultValue;
+        configuration.DataType = request.DataType;
+        configuration.Validation = ToValidation(request.Validation);
+
+        configuration.Options.Clear();
+        foreach (var option in ToOptions(request.Options))
+            configuration.Options.Add(option);
+
+        if (!IsValidConfigurationState(configuration, out var error))
+            return Results.BadRequest(new { error });
+
+        await _context.SaveChangesAsync();
+        return Results.Ok(ToResponse(configuration));
     }
 
     public async Task<IResult> Delete(int configId)
     {
-        return Results.Ok();
+        var configuration = await _context.Configurations.FindAsync(configId);
+
+        if (configuration is null)
+            return Results.NotFound();
+
+        _context.Configurations.Remove(configuration);
+        await _context.SaveChangesAsync();
+
+        return Results.NoContent();
+    }
+
+    private Task<bool> NameExistsAsync(ConfigurationScope scope, string name, int? excludedId = null)
+    {
+        return _context.Configurations
+            .AnyAsync(c =>
+                c.Scope == scope &&
+                c.Name == name &&
+                (excludedId == null || c.Id != excludedId.Value));
+    }
+
+    private bool IsValidConfigurationState(Configuration configuration, out string? error)
+    {
+        if (configuration.DataType == ConfigurationDataType.Select && configuration.Options.Count == 0)
+        {
+            error = "Las configuraciones Select deben tener al menos una opción.";
+            return false;
+        }
+
+        if (configuration.DataType != ConfigurationDataType.Select && configuration.Options.Count > 0)
+        {
+            error = "Las opciones solo aplican a configuraciones Select.";
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(configuration.DefaultValue))
+        {
+            if (configuration.DataType == ConfigurationDataType.Select)
+                return SelectDefaultValueIsValid(configuration, out error);
+
+            var validator = _validatorFactory.Get(configuration.DataType);
+            if (!validator.IsValid(configuration, configuration.DefaultValue, out error))
+                return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private static bool SelectDefaultValueIsValid(Configuration configuration, out string? error)
+    {
+        if (configuration.Options.Any(o => o.Id == 0))
+        {
+            error = "Para configuraciones Select, DefaultValue debe setearse luego de crear la configuración usando el id de una opción.";
+            return false;
+        }
+
+        if (!configuration.Options.Any(o => o.Id.ToString() == configuration.DefaultValue))
+        {
+            error = "DefaultValue debe ser el id de una opción válida.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private static ConfigurationValidation? ToValidation(ConfigurationValidationRequest? request)
+    {
+        return request is null
+            ? null
+            : new ConfigurationValidation
+            {
+                Min = request.Min,
+                Max = request.Max,
+                Step = request.Step,
+                Regex = request.Regex,
+                MinLength = request.MinLength,
+                MaxLength = request.MaxLength
+            };
+    }
+
+    private static List<ConfigurationOption> ToOptions(IReadOnlyCollection<ConfigurationOptionRequest>? requests)
+    {
+        return requests?
+            .Select(o => new ConfigurationOption
+            {
+                Name = o.Name,
+                DisplayName = o.DisplayName,
+                Description = o.Description,
+                Order = o.Order
+            })
+            .ToList() ?? [];
+    }
+
+    private static ConfigurationResponse ToResponse(Configuration configuration)
+    {
+        return new ConfigurationResponse(
+            configuration.Id,
+            configuration.Scope,
+            configuration.Name,
+            configuration.DisplayName,
+            configuration.Description,
+            configuration.Required,
+            configuration.Order,
+            configuration.DefaultValue,
+            configuration.DataType,
+            configuration.Validation is null
+                ? null
+                : new ConfigurationValidationResponse(
+                    configuration.Validation.Min,
+                    configuration.Validation.Max,
+                    configuration.Validation.Step,
+                    configuration.Validation.Regex,
+                    configuration.Validation.MinLength,
+                    configuration.Validation.MaxLength),
+            configuration.Options
+                .OrderBy(o => o.Order)
+                .ThenBy(o => o.Name)
+                .Select(o => new ConfigurationOptionResponse(
+                    o.Id,
+                    o.Name,
+                    o.DisplayName,
+                    o.Description,
+                    o.Order))
+                .ToList());
     }
 }

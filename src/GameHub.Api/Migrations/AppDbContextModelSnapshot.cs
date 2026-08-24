@@ -94,6 +94,89 @@ namespace GameHub.Api.Migrations
                     b.ToTable("Accounts", (string)null);
                 });
 
+            modelBuilder.Entity("Configuration", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DataType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DefaultValue")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Configurations");
+                });
+
+            modelBuilder.Entity("ConfigurationOption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConfigId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConfigId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("ConfigurationOptions", (string)null);
+                });
+
             modelBuilder.Entity("LoginToken", b =>
                 {
                     b.Property<int>("Id")
@@ -257,6 +340,34 @@ namespace GameHub.Api.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("UserConfigurationValues", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConfigId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConfigId");
+
+                    b.HasIndex("UserId", "ConfigId")
+                        .IsUnique();
+
+                    b.ToTable("UserConfigurationValues");
+                });
+
             modelBuilder.Entity("UserRoleAssignment", b =>
                 {
                     b.Property<int>("UserId")
@@ -279,6 +390,54 @@ namespace GameHub.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Configuration", b =>
+                {
+                    b.OwnsOne("ConfigurationValidation", "Validation", b1 =>
+                        {
+                            b1.Property<int>("ConfigurationId")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("Max")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("MaxLength")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("Min")
+                                .HasColumnType("integer");
+
+                            b1.Property<int?>("MinLength")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("Regex")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)");
+
+                            b1.Property<int?>("Step")
+                                .HasColumnType("integer");
+
+                            b1.HasKey("ConfigurationId");
+
+                            b1.ToTable("Configurations");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ConfigurationId");
+                        });
+
+                    b.Navigation("Validation");
+                });
+
+            modelBuilder.Entity("ConfigurationOption", b =>
+                {
+                    b.HasOne("Configuration", "Configuration")
+                        .WithMany("Options")
+                        .HasForeignKey("ConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Configuration");
                 });
 
             modelBuilder.Entity("LoginToken", b =>
@@ -330,6 +489,25 @@ namespace GameHub.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UserConfigurationValues", b =>
+                {
+                    b.HasOne("Configuration", "Configuration")
+                        .WithMany()
+                        .HasForeignKey("ConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Configuration");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("UserRoleAssignment", b =>
                 {
                     b.HasOne("User", "User")
@@ -339,6 +517,11 @@ namespace GameHub.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Configuration", b =>
+                {
+                    b.Navigation("Options");
                 });
 
             modelBuilder.Entity("User", b =>

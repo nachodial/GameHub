@@ -10,6 +10,7 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddScoped<TokenService>();
         services.AddScoped<UserRoleService>();
+        services.AddScoped<ConfigurationService>();
 
         //validación para los distintos tipos de datos en Configuration
         services.AddScoped<IConfigurationValueValidator, BooleanConfigurationValueValidator>();

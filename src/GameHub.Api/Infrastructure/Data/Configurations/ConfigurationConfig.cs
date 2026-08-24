@@ -5,8 +5,14 @@ public class ConfigurationConfig : IEntityTypeConfiguration<Configuration>
 {
     public void Configure(EntityTypeBuilder<Configuration> builder)
     {
+        builder.Property(c => c.Name).HasMaxLength(100);
+        builder.Property(c => c.DisplayName).HasMaxLength(160);
+        builder.Property(c => c.Description).HasMaxLength(500);
+
         builder.Property(c => c.Scope).HasConversion<string>();
         builder.Property(c => c.DataType).HasConversion<string>();
+
+        builder.HasIndex(c => new { c.Scope, c.Name }).IsUnique();
 
         builder.OwnsOne(c => c.Validation, v =>
         {
