@@ -1,0 +1,16 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+public class ConnectFourInstanceConfig : IEntityTypeConfiguration<ConnectFourInstance>
+{
+    public void Configure(EntityTypeBuilder<ConnectFourInstance> builder)
+    {
+        builder.HasKey(c => c.MatchId);
+        builder.HasOne(c => c.Match)
+            .WithOne()
+            .HasForeignKey<ConnectFourInstance>(c => c.MatchId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(c => c.BoardState).HasColumnType("jsonb"); // Postgres
+    }
+}

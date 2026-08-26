@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-public class ConfigurationOptionConfiguration : IEntityTypeConfiguration<ConfigurationOption>
+public class ConfigurationOptionConfig : IEntityTypeConfiguration<ConfigurationOption>
 {
     public void Configure(EntityTypeBuilder<ConfigurationOption> builder)
     {

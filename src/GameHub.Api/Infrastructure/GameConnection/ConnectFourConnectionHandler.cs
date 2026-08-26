@@ -1,0 +1,13 @@
+using System.Net.WebSockets;
+
+public class ConnectFourConnectionHandler : IGameConnectionHandler
+{
+    public string GameModule => "connect-four";
+
+    public async Task HandleConnectionAsync(Match match, WebSocket socket, User user, CancellationToken ct)
+    {
+        // lee jugadas del socket, aplica reglas de Connect Four sobre ConnectFourInstance.BoardState,
+        // persiste, y transmite el nuevo estado a los demás sockets conectados a esa instancia
+        // (vía un hub de SignalR o un registro propio de conexiones activas por GameInstanceId)
+    }
+}
