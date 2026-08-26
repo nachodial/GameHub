@@ -1,5 +1,8 @@
-using Api.Enums;
+namespace GameHub.Application.Configuration.Validators;
+
+using GameHub.Domain.Enums;
 using FluentValidation;
+using GameHub.Application.Configuration.DTOs;
 
 public class CreateConfigurationRequestValidator : AbstractValidator<CreateConfigurationRequest>
 {

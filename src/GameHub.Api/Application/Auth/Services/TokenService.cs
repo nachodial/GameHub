@@ -1,9 +1,12 @@
+namespace GameHub.Application.Auth.Services;
+
 using System.IdentityModel.Tokens.Jwt;
-using System.Runtime.Intrinsics.Arm;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using Api.Enums;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Infrastructure.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 

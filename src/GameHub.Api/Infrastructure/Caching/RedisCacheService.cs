@@ -1,4 +1,7 @@
+namespace GameHub.Infrastructure.Caching;
+
 using System.Text.Json;
+using GameHub.Application.Common.interfaces;
 using StackExchange.Redis;
 
 public sealed class RedisCacheService(IConnectionMultiplexer redis) : ICacheService

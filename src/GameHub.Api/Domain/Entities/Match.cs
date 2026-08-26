@@ -1,6 +1,7 @@
-using System.Collections;
+namespace GameHub.Domain.Entities;
+
 using System.ComponentModel.DataAnnotations.Schema;
-using Api.Enums;
+using GameHub.Domain.Enums;
 
 public class Match
 {

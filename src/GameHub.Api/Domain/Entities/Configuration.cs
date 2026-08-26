@@ -1,4 +1,6 @@
-using Api.Enums;
+namespace GameHub.Domain.Entities;
+
+using GameHub.Domain.Enums;
 
 public class Configuration
 {

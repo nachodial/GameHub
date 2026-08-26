@@ -1,3 +1,5 @@
+namespace GameHub.Application.Auth.Services;
+
 class NicknameGenerator
 {
     private static readonly string[] Adjectives = { "Shadow", "Swift", "Neon", "iron", "Ghost", "Quantum", "Frost", "Savage", "Alpha", "Cosmic" };

@@ -1,3 +1,5 @@
+namespace GameHub.Domain.Entities;
+
 public class MatchConfiguration
 {
     public int Id { get; set; }

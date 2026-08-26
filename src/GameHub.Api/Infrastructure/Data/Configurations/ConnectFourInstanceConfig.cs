@@ -1,3 +1,6 @@
+namespace GameHub.Infrastructure.Data.Configuration;
+
+using GameHub.Domain.Entities.Games;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

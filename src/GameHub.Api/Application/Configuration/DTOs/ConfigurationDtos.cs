@@ -1,4 +1,6 @@
-using Api.Enums;
+namespace GameHub.Application.Configuration.DTOs;
+
+using GameHub.Domain.Enums;
 
 public record ConfigurationResponse(
     int Id,

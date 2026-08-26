@@ -1,4 +1,4 @@
-namespace Api.Enums;
+namespace GameHub.Domain.Enums.Games;
 
 public enum PlayerColor
 {

@@ -1,4 +1,7 @@
+namespace GameHub.Application.Common.interfaces;
+
 using System.Net.WebSockets;
+using GameHub.Domain.Entities;
 
 public interface IGameConnectionHandler
 {

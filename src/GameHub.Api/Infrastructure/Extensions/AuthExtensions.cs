@@ -1,5 +1,9 @@
+namespace GameHub.Infrastructure.Extensions;
+
 using System.Text;
-using Api.Enums;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Infrastructure.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;

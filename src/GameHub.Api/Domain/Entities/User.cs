@@ -1,4 +1,4 @@
-using Api.Enums;
+namespace GameHub.Domain.Entities;
 
 public class User
 {

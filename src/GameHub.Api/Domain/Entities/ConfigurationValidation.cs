@@ -1,3 +1,5 @@
+namespace GameHub.Domain.Entities;
+
 public class ConfigurationValidation
 {
     // Sin Id, sin ConfigId — EF los maneja como shadow properties

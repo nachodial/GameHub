@@ -1,4 +1,9 @@
-using Api.Enums;
+namespace GameHub.Api.Configurations;
+
+using GameHub.Domain.Enums;
+using GameHub.Api.Filters;
+using GameHub.Application.Configuration.DTOs;
+using GameHub.Application.Configuration.Services;
 
 public static class ConfigurationEndpoints
 {

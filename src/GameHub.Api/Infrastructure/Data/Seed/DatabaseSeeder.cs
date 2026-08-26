@@ -1,4 +1,7 @@
-using Api.Enums;
+namespace GameHub.Infrastructure.Data.Seed;
+
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 

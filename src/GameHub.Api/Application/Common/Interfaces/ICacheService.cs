@@ -1,3 +1,5 @@
+namespace GameHub.Application.Common.interfaces;
+
 public interface ICacheService
 {
     Task<T?> GetTAsync<T>(string key);

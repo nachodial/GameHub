@@ -1,4 +1,6 @@
-using Api.Enums;
+namespace GameHub.Domain.Entities.Games;
+
+using GameHub.Domain.Enums.Games;
 
 public class ConnectFourInstance
 {

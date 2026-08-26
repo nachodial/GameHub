@@ -1,3 +1,7 @@
+namespace GameHub.Infrastructure.Extensions;
+
+using GameHub.Infrastructure.Data;
+using GameHub.Infrastructure.Data.Seed;
 using Microsoft.EntityFrameworkCore;
 
 public static class MigrationExtensions

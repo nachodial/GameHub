@@ -1,4 +1,7 @@
+namespace GameHub.Application.Auth.Validators;
+
 using FluentValidation;
+using GameHub.Application.Auth.DTOs;
 
 public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 {

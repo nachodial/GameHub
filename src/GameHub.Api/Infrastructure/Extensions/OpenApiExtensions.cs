@@ -1,3 +1,7 @@
+using GameHub.Infrastructure.Transformers;
+
+namespace GameHub.Infrastructure.Extensions;
+
 public static class OpenApiExtensions
 {
     public static IServiceCollection SetupOpenApi(this IServiceCollection services)

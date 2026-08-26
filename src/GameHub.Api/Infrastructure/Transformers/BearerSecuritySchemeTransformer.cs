@@ -1,3 +1,4 @@
+namespace GameHub.Infrastructure.Transformers;
 // This class is only to add Bearer Token field for Scalar
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.OpenApi;

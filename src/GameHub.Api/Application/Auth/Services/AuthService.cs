@@ -1,11 +1,15 @@
+namespace GameHub.Application.Auth.Services;
+
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using Api.Enums;
+using GameHub.Application.Auth.DTOs;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using StackExchange.Redis;
 
 public class AuthService
@@ -53,7 +57,7 @@ public class AuthService
 
         var token = _tokenService.GenerateAccessToken(user, [UserRole.Guest]);
 
-        //envio como parte las cookies para guardar de forma segura en el front
+        //envío como parte las cookies para guardar de forma segura en el front
         httpContext.Response.Cookies.Append("refreshToken", rawRefresh, new CookieOptions
         {
             HttpOnly = true,

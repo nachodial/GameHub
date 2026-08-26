@@ -1,4 +1,5 @@
 using FluentValidation;
+using GameHub.Infrastructure.Extensions;
 using Scalar.AspNetCore;
 using Serilog;
 
@@ -69,7 +70,6 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 // ── Endpoints ─────────────────────────────────────────────────
-app.MapAuthEndpoints();
-app.MapConfigurationEndpoints();
+app.MapEndpoints();
 app.MapGet("/health", () => Results.Ok("healthy")).AllowAnonymous();
 app.Run();

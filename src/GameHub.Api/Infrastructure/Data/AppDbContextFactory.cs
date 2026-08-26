@@ -1,3 +1,6 @@
+namespace GameHub.Infrastructure.Data;
+
+using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 

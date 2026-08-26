@@ -1,3 +1,5 @@
+namespace GameHub.Api.Filters;
+
 using FluentValidation;
 
 public class ValidationFilter<T> : IEndpointFilter

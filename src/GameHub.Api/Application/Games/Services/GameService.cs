@@ -1,0 +1,222 @@
+namespace GameHub.Application.Games.Services;
+
+using GameHub.Application.Games.DTOs;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+public class GameService
+{
+    private readonly AppDbContext _context;
+
+    public GameService(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<IResult> Index()
+    {
+        var games = await Query()
+            .AsNoTracking()
+            .OrderBy(g => g.Name)
+            .ThenBy(g => g.Version)
+            .ToListAsync();
+
+        return Results.Ok(games.Select(ToResponse));
+    }
+
+    public async Task<IResult> Show(int gameId)
+    {
+        var game = await Query()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == gameId);
+
+        return game is null ? Results.NotFound() : Results.Ok(ToResponse(game));
+    }
+
+    public async Task<IResult> Create(CreateGameRequest request)
+    {
+        var conflict = await ValidateUniqueness(request.Name, request.Version, request.Slug);
+        if (conflict is not null)
+            return Results.Conflict(conflict);
+
+        var configurations = await GetConfigurations(request.ConfigurationIds);
+        if (configurations is null)
+            return Results.BadRequest(new { error = "Una o más configuraciones no existen." });
+
+        var game = new Game
+        {
+            Name = request.Name,
+            DisplayName = request.DisplayName,
+            Slug = request.Slug,
+            Description = request.Description,
+            Instructions = request.Instructions,
+            MinPlayers = request.MinPlayers,
+            MaxPlayers = request.MaxPlayers,
+            MaxDuration = request.MaxDuration,
+            Version = request.Version,
+            GameModule = request.GameModule,
+            HostingMode = request.HostingMode,
+            ExternalEndpoint = request.ExternalEndpoint,
+            Hidden = request.Hidden,
+            Configurations = configurations.Select(c => new GameConfiguration { ConfigId = c.Id }).ToList()
+        };
+
+        _context.Games.Add(game);
+        await _context.SaveChangesAsync();
+
+        await _context.Entry(game).Collection(g => g.Configurations).Query().Include(gc => gc.Configuration).LoadAsync();
+
+        return Results.Created($"/api/games/{game.Id}", ToResponse(game));
+    }
+
+    public async Task<IResult> Replace(int gameId, ReplaceGameRequest request)
+    {
+        var game = await Query().FirstOrDefaultAsync(g => g.Id == gameId);
+        if (game is null)
+            return Results.NotFound();
+
+        var conflict = await ValidateUniqueness(request.Name, request.Version, request.Slug, gameId);
+        if (conflict is not null)
+            return Results.Conflict(conflict);
+
+        var configurations = await GetConfigurations(request.ConfigurationIds);
+        if (configurations is null)
+            return Results.BadRequest(new { error = "Una o más configuraciones no existen." });
+
+        game.Name = request.Name;
+        game.DisplayName = request.DisplayName;
+        game.Slug = request.Slug;
+        game.Description = request.Description;
+        game.Instructions = request.Instructions;
+        game.MinPlayers = request.MinPlayers;
+        game.MaxPlayers = request.MaxPlayers;
+        game.MaxDuration = request.MaxDuration;
+        game.Version = request.Version;
+        game.GameModule = request.GameModule;
+        game.HostingMode = request.HostingMode;
+        game.ExternalEndpoint = request.ExternalEndpoint;
+        game.Hidden = request.Hidden;
+
+        game.Configurations.Clear();
+        foreach (var configuration in configurations)
+            game.Configurations.Add(new GameConfiguration { GameId = game.Id, ConfigId = configuration.Id });
+
+        await _context.SaveChangesAsync();
+        return Results.Ok(ToResponse(game));
+    }
+
+    public async Task<IResult> Update(int gameId, UpdateGameRequest request)
+    {
+        var game = await Query().FirstOrDefaultAsync(g => g.Id == gameId);
+        if (game is null)
+            return Results.NotFound();
+
+        var nextName = request.Name ?? game.Name;
+        var nextVersion = request.Version ?? game.Version;
+        var nextSlug = request.Slug ?? game.Slug;
+
+        var conflict = await ValidateUniqueness(nextName, nextVersion, nextSlug, gameId);
+        if (conflict is not null)
+            return Results.Conflict(conflict);
+
+        if (request.Name is not null) game.Name = request.Name;
+        if (request.DisplayName is not null) game.DisplayName = request.DisplayName;
+        if (request.Slug is not null) game.Slug = request.Slug;
+        if (request.Description is not null) game.Description = request.Description;
+        if (request.Instructions is not null) game.Instructions = request.Instructions;
+        if (request.MinPlayers.HasValue) game.MinPlayers = request.MinPlayers.Value;
+        if (request.MaxPlayers.HasValue) game.MaxPlayers = request.MaxPlayers;
+        if (request.MaxDuration.HasValue) game.MaxDuration = request.MaxDuration;
+        if (request.Version.HasValue) game.Version = request.Version.Value;
+        if (request.GameModule is not null) game.GameModule = request.GameModule;
+        if (request.HostingMode.HasValue) game.HostingMode = request.HostingMode.Value;
+        if (request.ExternalEndpoint is not null) game.ExternalEndpoint = request.ExternalEndpoint;
+        if (request.Hidden.HasValue) game.Hidden = request.Hidden.Value;
+
+        if (game.MaxPlayers is not null && game.MaxPlayers < game.MinPlayers)
+            return Results.BadRequest(new { error = "MaxPlayers no puede ser menor que MinPlayers." });
+
+        if (game.HostingMode == GameHostingMode.ExternalService && string.IsNullOrWhiteSpace(game.ExternalEndpoint))
+            return Results.BadRequest(new { error = "ExternalEndpoint es requerido para juegos ExternalService." });
+
+        if (game.HostingMode == GameHostingMode.InProcess)
+            game.ExternalEndpoint = null;
+
+        await _context.SaveChangesAsync();
+        return Results.Ok(ToResponse(game));
+    }
+
+    public async Task<IResult> Delete(int gameId)
+    {
+        var game = await _context.Games.FindAsync(gameId);
+        if (game is null)
+            return Results.NotFound();
+
+        _context.Games.Remove(game);
+        await _context.SaveChangesAsync();
+        return Results.NoContent();
+    }
+
+    private IQueryable<Game> Query()
+        => _context.Games
+            .Include(g => g.Configurations)
+            .ThenInclude(gc => gc.Configuration);
+
+    private async Task<string?> ValidateUniqueness(string name, int version, string slug, int? excludedId = null)
+    {
+        var duplicateNameVersion = await _context.Games.AnyAsync(g =>
+            g.Name == name &&
+            g.Version == version &&
+            (excludedId == null || g.Id != excludedId.Value));
+
+        if (duplicateNameVersion)
+            return "Ya existe un juego con ese nombre y versión.";
+
+        var duplicateSlug = await _context.Games.AnyAsync(g =>
+            g.Slug == slug &&
+            (excludedId == null || g.Id != excludedId.Value));
+
+        return duplicateSlug ? "Ya existe un juego con ese slug." : null;
+    }
+
+    private async Task<List<Configuration>?> GetConfigurations(IReadOnlyCollection<int>? ids)
+    {
+        if (ids is null || ids.Count == 0)
+            return [];
+
+        var configurations = await _context.Configurations
+            .Where(c => ids.Contains(c.Id))
+            .ToListAsync();
+
+        return configurations.Count == ids.Count ? configurations : null;
+    }
+
+    private static GameResponse ToResponse(Game game)
+        => new(
+            game.Id,
+            game.Name,
+            game.DisplayName,
+            game.Slug,
+            game.Description,
+            game.Instructions,
+            game.MinPlayers,
+            game.MaxPlayers,
+            game.MaxDuration,
+            game.Version,
+            game.GameModule,
+            game.HostingMode,
+            game.ExternalEndpoint,
+            game.Hidden,
+            game.CreatedAt,
+            game.Configurations
+                .OrderBy(gc => gc.Configuration.Order)
+                .ThenBy(gc => gc.Configuration.Name)
+                .Select(gc => new GameConfigurationResponse(
+                    gc.Id,
+                    gc.ConfigId,
+                    gc.Configuration.Name,
+                    gc.Configuration.DisplayName))
+                .ToList());
+}

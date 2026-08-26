@@ -1,3 +1,5 @@
+namespace GameHub.Infrastructure.Configuration;
+
 using System.ComponentModel.DataAnnotations;
 
 public class JwtOptions

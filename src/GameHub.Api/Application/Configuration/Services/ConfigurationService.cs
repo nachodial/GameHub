@@ -1,4 +1,10 @@
-using Api.Enums;
+namespace GameHub.Application.Configuration.Services;
+
+using GameHub.Domain.Enums;
+using GameHub.Domain.Entities;
+using GameHub.Application.Configuration.DTOs;
+using GameHub.Application.Configuration.Validators;
+using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 public class ConfigurationService

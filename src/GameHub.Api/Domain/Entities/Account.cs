@@ -1,3 +1,5 @@
+namespace GameHub.Domain.Entities;
+
 using Microsoft.AspNetCore.Identity;
 
 public class Account : IdentityUser<int>

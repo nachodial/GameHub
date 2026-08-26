@@ -1,3 +1,5 @@
+namespace GameHub.Infrastructure.Extensions;
+
 public static class CorsExtensions
 {
     public static IServiceCollection SetupCors(this IServiceCollection services, IConfiguration configuration)

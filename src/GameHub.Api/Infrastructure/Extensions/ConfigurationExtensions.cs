@@ -1,7 +1,6 @@
-using System.Text;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.IdentityModel.Tokens;
+namespace GameHub.Infrastructure.Extensions;
+
+using GameHub.Infrastructure.Configuration;
 
 public static class ConfigurationExtensions
 {

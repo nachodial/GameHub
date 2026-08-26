@@ -1,5 +1,9 @@
+namespace GameHub.Infrastructure.GameConnection;
+
 using System.Net.WebSockets;
-using Api.Enums;
+using GameHub.Application.Common.interfaces;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
 
 public class GameConnectionDispatcher
 {

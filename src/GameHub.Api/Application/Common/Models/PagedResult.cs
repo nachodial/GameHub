@@ -1,3 +1,5 @@
+namespace GameHub.Application.Common.Models;
+
 public record PagedResult<T>(
     IReadOnlyList<T> Items,
     int TotalCount,

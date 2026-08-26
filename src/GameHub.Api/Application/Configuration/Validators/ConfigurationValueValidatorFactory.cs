@@ -1,4 +1,6 @@
-using Api.Enums;
+namespace GameHub.Application.Configuration.Validators;
+
+using GameHub.Domain.Enums;
 
 public class ConfigurationValueValidatorFactory
 {

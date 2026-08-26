@@ -1,5 +1,8 @@
+namespace GameHub.Application.Auth.Services;
 
-using Api.Enums;
+using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 public class UserRoleService
