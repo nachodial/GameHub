@@ -10,3 +10,15 @@ public class ConnectFourInstance
     public PlayerColor Turn { get; set; }
     public PlayerColor? Winner { get; set; }
 }
+
+/*
+
+R R R R 0 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+
+[0,0] [1,0] [2,0] [3,0]  
+*/

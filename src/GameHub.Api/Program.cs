@@ -1,4 +1,5 @@
 using FluentValidation;
+using GameHub.Application.Common.interfaces;
 using GameHub.Infrastructure.Extensions;
 using Scalar.AspNetCore;
 using Serilog;
@@ -42,6 +43,7 @@ builder.Services.SetupOpenApi();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 builder.Services.AddApplicationServices();
+builder.Services.AddCliCommands();
 
 //=============================================//
 //        FIN DE INYECCIÓN DE SERVICIOS        //
@@ -49,6 +51,10 @@ builder.Services.AddApplicationServices();
 
 var app = builder.Build();
 await app.MigrateAndSeedAsync();
+
+// ── INTERCEPCIÓN DE COMANDOS CLI ──────────────────────────────
+if (await app.HandleCliCommandsAsync(args))
+    return;
 
 // ── Middleware ────────────────────────────────────────────────
 app.UseSerilogRequestLogging();
