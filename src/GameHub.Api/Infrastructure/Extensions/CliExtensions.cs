@@ -38,7 +38,6 @@ public static class CliExtensions
         }
 
         string targetCommand = args[0].Replace("--cmd:", "", StringComparison.OrdinalIgnoreCase).ToLower();
-        Log.Information("Executing isolated CLI command: {Command}", targetCommand);
 
         // Resolve all registered commands from the clean DI container
         var commands = app.Services.GetServices<ICliCommand>();

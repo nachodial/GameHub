@@ -2,6 +2,6 @@ namespace GameHub.Domain.Enums.Games;
 
 public enum PlayerColor
 {
-    Red,
-    Yellow
+    Red = 1,
+    Yellow = 2
 }
