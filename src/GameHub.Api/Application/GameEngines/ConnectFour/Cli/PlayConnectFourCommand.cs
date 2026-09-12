@@ -1,12 +1,10 @@
 namespace GameHub.Application.GameEngines.ConnectFour.Cli;
 
-using System.Text.RegularExpressions;
 using GameHub.Application.Common.interfaces;
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Entities.Games;
 using GameHub.Domain.Enums.Games;
 using GameHub.Infrastructure.Extensions;
-using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Serilog;
 
 public class PlayConnectFourCommand : ICliCommand
@@ -23,9 +21,10 @@ public class PlayConnectFourCommand : ICliCommand
 
         do
         {
+            Console.Clear();
+            Console.WriteLine($"Turno de: {turn}");
             DisplayBoard();
-
-            Console.Write("Enter column: ");
+            Console.WriteLine("Ingresa una columna: ");
             string? line = Console.ReadLine();
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -49,7 +48,18 @@ public class PlayConnectFourCommand : ICliCommand
                 continue;
             }
 
-            result = ConnectFourEngine.TryPlacePiece(match, column, turn);
+            try
+            {
+                result = ConnectFourEngine.TryPlacePiece(match, column, turn);
+            }
+            catch (System.Exception e)
+            {
+                Console.BackgroundColor = ConsoleColor.Red;
+                Console.WriteLine($"No fue posible ejecutar el movimiento, ocurrió un error inesperado: {e.Message}.");
+                Console.ResetColor();
+                continue;
+            }
+
             if (!string.IsNullOrEmpty(result.Error))
             {
                 Console.BackgroundColor = ConsoleColor.Red;
@@ -63,7 +73,7 @@ public class PlayConnectFourCommand : ICliCommand
 
         } while (result == null || !result.IsGameOver);
 
-        Console.WriteLine();
+        Console.Clear();
         Console.WriteLine($"JUEGO TERMINADO - GANA {result.Winner.ToString()?.ToUpper()}");
         DisplayBoard();
     }
@@ -76,7 +86,19 @@ public class PlayConnectFourCommand : ICliCommand
         {
             foreach (int cell in row)
             {
-                Console.Write($"{cell} ");
+                if (cell != 0)
+                {
+                    PlayerColor color = (PlayerColor)cell;
+                    if (color == PlayerColor.Red)
+                        Console.ForegroundColor = ConsoleColor.Red;
+                    else
+                        Console.ForegroundColor = ConsoleColor.Yellow;
+
+                    Console.Write($"{color.ToString()[0]} ");
+                    Console.ResetColor();
+                }
+                else
+                    Console.Write($"{cell} ");
             }
             Console.WriteLine();
         }

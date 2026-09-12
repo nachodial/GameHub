@@ -45,6 +45,9 @@ public static class ConnectFourEngine
             return ConnectFourMoveResult.Fail($"La partida ya está terminada. Fue ganada por {state.Winner}");
         }
 
+        if (column >= state.BoardState[0].Length)
+            return ConnectFourMoveResult.Fail("La columna seleccionada se sale del tablero");
+
         int? freeRow = null;
         for (int row = 0; row < state.BoardState.Length; row++)
         {
