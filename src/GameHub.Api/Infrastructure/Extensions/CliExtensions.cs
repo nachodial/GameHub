@@ -1,7 +1,7 @@
 namespace GameHub.Infrastructure.Extensions;
 
 using System.Reflection;
-using GameHub.Application.Common.interfaces;
+using GameHub.Application.Common.Interfaces;
 using Serilog;
 
 

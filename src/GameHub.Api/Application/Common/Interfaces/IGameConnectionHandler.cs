@@ -1,4 +1,4 @@
-namespace GameHub.Application.Common.interfaces;
+namespace GameHub.Application.Common.Interfaces;
 
 using System.Net.WebSockets;
 using GameHub.Domain.Entities;

@@ -1,6 +1,6 @@
 using GameHub.Infrastructure.Extensions;
 
-namespace GameHub.Application.Common.interfaces;
+namespace GameHub.Application.Common.Interfaces;
 
 public interface ICliCommand
 {

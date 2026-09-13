@@ -1,6 +1,6 @@
 namespace GameHub.Application.Cli;
 
-using GameHub.Application.Common.interfaces;
+using GameHub.Application.Common.Interfaces;
 using GameHub.Infrastructure.Extensions;
 using Serilog;
 

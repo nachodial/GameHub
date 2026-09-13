@@ -1,5 +1,6 @@
 namespace GameHub.Infrastructure.Data.Seed;
 
+using GameHub.Domain.Constants;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using Microsoft.AspNetCore.Identity;
@@ -138,22 +139,22 @@ public class DatabaseSeeder(
     // ─────────────────────────────────────────
     private async Task<Game> SeedConnectFourGameAsync()
     {
-        var game = await context.Set<Game>().FirstOrDefaultAsync(g => g.Slug == "connect-four");
+        var game = await context.Set<Game>().FirstOrDefaultAsync(g => g.Slug == GameModuleKeys.ConnectFour);
         if (game is not null)
             return game;
 
         game = new Game
         {
-            Name = "connect-four",
+            Name = GameModuleKeys.ConnectFour,
             DisplayName = "4 en línea",
-            Slug = "connect-four",
+            Slug = GameModuleKeys.ConnectFour,
             Description = "Conecta 4 fichas en línea antes que tu oponente.",
             Instructions = "Elegí una columna para soltar tu ficha. Gana quien conecte 4 en línea, horizontal, vertical o diagonal.",
             MinPlayers = 2,
             MaxPlayers = 2,
             MaxDuration = TimeSpan.FromMinutes(15),
             Version = 1,
-            GameModule = "connect-four", //TODO: cambiar cuando arregle el tema del enum
+            GameModule = GameModuleKeys.ConnectFour,
             HostingMode = GameHostingMode.InProcess,
             Hidden = false
         };

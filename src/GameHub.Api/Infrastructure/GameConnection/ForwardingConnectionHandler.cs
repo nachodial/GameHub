@@ -1,7 +1,7 @@
 namespace GameHub.Infrastructure.GameConnection;
 
 using System.Net.WebSockets;
-using GameHub.Application.Common.interfaces;
+using GameHub.Application.Common.Interfaces;
 using GameHub.Domain.Entities;
 
 public class ForwardingConnectionHandler : IGameConnectionHandler

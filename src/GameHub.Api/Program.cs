@@ -1,5 +1,5 @@
 using FluentValidation;
-using GameHub.Application.Common.interfaces;
+using GameHub.Application.Common.Interfaces;
 using GameHub.Infrastructure.Extensions;
 using Scalar.AspNetCore;
 using Serilog;
@@ -38,6 +38,7 @@ builder.Services.AddCache(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.SetupCors(builder.Configuration);
 builder.Services.SetupOpenApi();
+builder.Services.AddGameConnectionHandlers();
 
 // ── FluentValidation ──────────────────────────────────────────────────────
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();

@@ -1,6 +1,6 @@
 namespace GameHub.Application.GameEngines.ConnectFour.Cli;
 
-using GameHub.Application.Common.interfaces;
+using GameHub.Application.Common.Interfaces;
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Entities.Games;
 using GameHub.Domain.Enums.Games;
