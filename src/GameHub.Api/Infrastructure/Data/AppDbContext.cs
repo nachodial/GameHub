@@ -4,11 +4,10 @@ using GameHub.Domain.Entities;
 using ConfigurationEntity = Domain.Entities.Configuration;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using GameHub.Domain.Entities.Games;
 
-public class AppDbContext : IdentityUserContext<Account, int>
+public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityUserContext<Account, int>(options)
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
-
     public DbSet<User> HubUsers => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<LoginToken> LoginTokens => Set<LoginToken>();
@@ -20,6 +19,7 @@ public class AppDbContext : IdentityUserContext<Account, int>
     public DbSet<Match> Matches => Set<Match>();
     public DbSet<MatchConfiguration> MatchConfigurations => Set<MatchConfiguration>();
     public DbSet<Participant> Participants => Set<Participant>();
+    public DbSet<ConnectFourInstance> ConnectFourInstances => Set<ConnectFourInstance>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

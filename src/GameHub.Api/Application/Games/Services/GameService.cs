@@ -1,24 +1,22 @@
 namespace GameHub.Application.Games.Services;
 
+using System.Security.Claims;
 using GameHub.Application.Games.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
+using GameHub.Infrastructure.Extensions;
 using Microsoft.EntityFrameworkCore;
 
-public class GameService
+public class GameService(AppDbContext context)
 {
-    private readonly AppDbContext _context;
+    private readonly AppDbContext _context = context;
 
-    public GameService(AppDbContext context)
-    {
-        _context = context;
-    }
-
-    public async Task<IResult> Index()
+    public async Task<IResult> Index(ClaimsPrincipal principal)
     {
         var games = await Query()
             .AsNoTracking()
+            .Where(g => principal.IsAdmin() || !g.Hidden)
             .OrderBy(g => g.Name)
             .ThenBy(g => g.Version)
             .ToListAsync();
@@ -26,13 +24,19 @@ public class GameService
         return Results.Ok(games.Select(ToResponse));
     }
 
-    public async Task<IResult> Show(int gameId)
+    public async Task<IResult> Show(int gameId, ClaimsPrincipal principal)
     {
         var game = await Query()
             .AsNoTracking()
             .FirstOrDefaultAsync(g => g.Id == gameId);
 
-        return game is null ? Results.NotFound() : Results.Ok(ToResponse(game));
+        if (game is null)
+            return Results.NotFound();
+
+        if (game.Hidden && !principal.IsAdmin())
+            return Results.NotFound();
+
+        return Results.Ok(ToResponse(game));
     }
 
     public async Task<IResult> Create(CreateGameRequest request)

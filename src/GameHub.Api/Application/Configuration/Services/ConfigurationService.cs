@@ -7,16 +7,10 @@ using GameHub.Application.Configuration.Validators;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class ConfigurationService
+public class ConfigurationService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
 {
-    private readonly AppDbContext _context;
-    private readonly ConfigurationValueValidatorFactory _validatorFactory;
-
-    public ConfigurationService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
-    {
-        _context = context;
-        _validatorFactory = validatorFactory;
-    }
+    private readonly AppDbContext _context = context;
+    private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
 
     public async Task<IResult> Index()
     {

@@ -1,5 +1,6 @@
 namespace GameHub.Api.Matches;
 
+using System.Security.Claims;
 using GameHub.Api.Filters;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Application.Matches.Services;
@@ -11,16 +12,25 @@ public static class MatchEndpoints
     {
         var group = app.MapGroup("/api/matches")
             .WithTags("Matches")
-            .RequireAuthorization(UserRole.Admin.ToString());
+            .RequireAuthorization(UserRole.Guest.ToString());
 
-        group.MapGet("/", async (MatchService service) => await service.Index());
-        group.MapGet("/{matchId:int}", async (int matchId, MatchService service) => await service.Show(matchId));
+        group.MapGet("/", async (ClaimsPrincipal principal, MatchService service) => await service.Index(principal));
+        group.MapGet("/{matchId:int}", async (int matchId, ClaimsPrincipal principal, MatchService service) => await service.Show(matchId, principal));
+        group.MapPost("/custom", async (CreateCustomMatchRequest request, ClaimsPrincipal principal, MatchService service) => await service.CreateCustom(request, principal))
+            .AddEndpointFilter<ValidationFilter<CreateCustomMatchRequest>>();
+        group.MapPost("/{matchId:int}/join", async (int matchId, JoinMatchRequest request, ClaimsPrincipal principal, MatchParticipationService service) => await service.Join(matchId, request, principal))
+            .AddEndpointFilter<ValidationFilter<JoinMatchRequest>>();
+        group.MapDelete("/{matchId:int}/leave", async (int matchId, ClaimsPrincipal principal, MatchParticipationService service) => await service.Leave(matchId, principal));
         group.MapPost("/", async (CreateMatchRequest request, MatchService service) => await service.Create(request))
-            .AddEndpointFilter<ValidationFilter<CreateMatchRequest>>();
+            .AddEndpointFilter<ValidationFilter<CreateMatchRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
         group.MapPut("/{matchId:int}", async (int matchId, ReplaceMatchRequest request, MatchService service) => await service.Replace(matchId, request))
-            .AddEndpointFilter<ValidationFilter<ReplaceMatchRequest>>();
+            .AddEndpointFilter<ValidationFilter<ReplaceMatchRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
         group.MapPatch("/{matchId:int}", async (int matchId, UpdateMatchRequest request, MatchService service) => await service.Update(matchId, request))
-            .AddEndpointFilter<ValidationFilter<UpdateMatchRequest>>();
-        group.MapDelete("/{matchId:int}", async (int matchId, MatchService service) => await service.Delete(matchId));
+            .AddEndpointFilter<ValidationFilter<UpdateMatchRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
+        group.MapDelete("/{matchId:int}", async (int matchId, MatchService service) => await service.Delete(matchId))
+            .RequireAuthorization(UserRole.Admin.ToString());
     }
 }

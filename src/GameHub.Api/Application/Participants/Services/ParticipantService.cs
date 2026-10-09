@@ -6,14 +6,9 @@ using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class ParticipantService
+public class ParticipantService(AppDbContext context)
 {
-    private readonly AppDbContext _context;
-
-    public ParticipantService(AppDbContext context)
-    {
-        _context = context;
-    }
+    private readonly AppDbContext _context = context;
 
     public async Task<IResult> Index()
     {

@@ -1,5 +1,6 @@
 namespace GameHub.Api.Games;
 
+using System.Security.Claims;
 using GameHub.Api.Filters;
 using GameHub.Application.Games.DTOs;
 using GameHub.Application.Games.Services;
@@ -11,16 +12,20 @@ public static class GameEndpoints
     {
         var group = app.MapGroup("/api/games")
             .WithTags("Games")
-            .RequireAuthorization(UserRole.Admin.ToString());
+            .RequireAuthorization(UserRole.Guest.ToString());
 
-        group.MapGet("/", async (GameService service) => await service.Index());
-        group.MapGet("/{gameId:int}", async (int gameId, GameService service) => await service.Show(gameId));
+        group.MapGet("/", async (ClaimsPrincipal principal, GameService service) => await service.Index(principal));
+        group.MapGet("/{gameId:int}", async (int gameId, ClaimsPrincipal principal, GameService service) => await service.Show(gameId, principal));
         group.MapPost("/", async (CreateGameRequest request, GameService service) => await service.Create(request))
-            .AddEndpointFilter<ValidationFilter<CreateGameRequest>>();
+            .AddEndpointFilter<ValidationFilter<CreateGameRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
         group.MapPut("/{gameId:int}", async (int gameId, ReplaceGameRequest request, GameService service) => await service.Replace(gameId, request))
-            .AddEndpointFilter<ValidationFilter<ReplaceGameRequest>>();
+            .AddEndpointFilter<ValidationFilter<ReplaceGameRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
         group.MapPatch("/{gameId:int}", async (int gameId, UpdateGameRequest request, GameService service) => await service.Update(gameId, request))
-            .AddEndpointFilter<ValidationFilter<UpdateGameRequest>>();
-        group.MapDelete("/{gameId:int}", async (int gameId, GameService service) => await service.Delete(gameId));
+            .AddEndpointFilter<ValidationFilter<UpdateGameRequest>>()
+            .RequireAuthorization(UserRole.Admin.ToString());
+        group.MapDelete("/{gameId:int}", async (int gameId, GameService service) => await service.Delete(gameId))
+            .RequireAuthorization(UserRole.Admin.ToString());
     }
 }

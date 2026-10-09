@@ -1,5 +1,4 @@
 using FluentValidation;
-using GameHub.Application.Common.Interfaces;
 using GameHub.Infrastructure.Extensions;
 using Scalar.AspNetCore;
 using Serilog;
@@ -39,6 +38,10 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.SetupCors(builder.Configuration);
 builder.Services.SetupOpenApi();
 builder.Services.AddGameConnectionHandlers();
+builder.Services.AddSignalR(options =>
+{
+    options.EnableDetailedErrors = true;
+});
 
 // ── FluentValidation ──────────────────────────────────────────────────────
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
@@ -78,5 +81,6 @@ app.UseHttpsRedirection();
 
 // ── Endpoints ─────────────────────────────────────────────────
 app.MapEndpoints();
+app.MapSocketEndpoints();
 app.MapGet("/health", () => Results.Ok("healthy")).AllowAnonymous();
 app.Run();

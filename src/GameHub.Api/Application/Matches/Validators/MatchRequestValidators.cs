@@ -62,6 +62,32 @@ public class ReplaceMatchRequestValidator : AbstractValidator<ReplaceMatchReques
         => configurations is null || configurations.Select(c => c.GameConfigurationId).Distinct().Count() == configurations.Count;
 }
 
+public class CreateCustomMatchRequestValidator : AbstractValidator<CreateCustomMatchRequest>
+{
+    public CreateCustomMatchRequestValidator()
+    {
+        RuleFor(x => x.GameId).GreaterThan(0);
+        RuleFor(x => x.Visibility).IsInEnum();
+        RuleFor(x => x.JoinCode).NotEmpty().When(x => x.Visibility == MatchVisibility.Private);
+        RuleFor(x => x.Seat).GreaterThan(0).When(x => x.Seat.HasValue);
+        RuleFor(x => x.Configurations).Must(HasUniqueConfigurations).WithMessage("No puede haber configuraciones repetidas.");
+        RuleForEach(x => x.Configurations).SetValidator(new MatchConfigurationRequestValidator());
+    }
+
+    private static bool HasUniqueConfigurations(IReadOnlyCollection<MatchConfigurationRequest>? configurations)
+        => configurations is null || configurations.Select(c => c.GameConfigurationId).Distinct().Count() == configurations.Count;
+}
+
+public class JoinMatchRequestValidator : AbstractValidator<JoinMatchRequest>
+{
+    public JoinMatchRequestValidator()
+    {
+        RuleFor(x => x.Type).IsInEnum();
+        RuleFor(x => x.Seat).GreaterThan(0).When(x => x.Seat.HasValue);
+        RuleFor(x => x.Seat).Null().When(x => x.Type == ParticipantType.Spectator);
+    }
+}
+
 public class UpdateMatchRequestValidator : AbstractValidator<UpdateMatchRequest>
 {
     public UpdateMatchRequestValidator()

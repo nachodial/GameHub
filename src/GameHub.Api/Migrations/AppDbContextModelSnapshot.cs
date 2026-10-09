@@ -291,7 +291,7 @@ namespace GameHub.Api.Migrations
 
                     b.HasKey("MatchId");
 
-                    b.ToTable("ConnectFourInstance");
+                    b.ToTable("ConnectFourInstances");
                 });
 
             modelBuilder.Entity("GameHub.Domain.Entities.LoginToken", b =>

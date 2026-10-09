@@ -5,16 +5,10 @@ using GameHub.Domain.Entities;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class ConfigurationValueService
+public class ConfigurationValueService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
 {
-    private readonly AppDbContext _context;
-    private readonly ConfigurationValueValidatorFactory _validatorFactory;
-
-    public ConfigurationValueService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
-    {
-        _context = context;
-        _validatorFactory = validatorFactory;
-    }
+    private readonly AppDbContext _context = context;
+    private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
 
     public async Task<IResult> SetUserConfigurationValueAsync(int userId, int configId, string rawValue)
     {

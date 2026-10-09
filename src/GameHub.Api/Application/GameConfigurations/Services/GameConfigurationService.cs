@@ -5,14 +5,9 @@ using GameHub.Domain.Entities;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class GameConfigurationService
+public class GameConfigurationService(AppDbContext context)
 {
-    private readonly AppDbContext _context;
-
-    public GameConfigurationService(AppDbContext context)
-    {
-        _context = context;
-    }
+    private readonly AppDbContext _context = context;
 
     public async Task<IResult> Index()
     {

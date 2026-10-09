@@ -21,8 +21,7 @@ public class ConfigurationConfig : IEntityTypeConfiguration<Configuration>
         {
             v.Property(x => x.Regex).HasMaxLength(500);
         });
-        // Explícito aunque ya es el default para una navegación nullable con NRT habilitado:
-        builder.Navigation(c => c.Validation).IsRequired(false);
+        builder.Navigation(c => c.Validation).IsRequired(true);
 
         // Options SÍ es una entidad independiente real, no owned — se consulta y referencia por su cuenta
         builder.HasMany(c => c.Options)

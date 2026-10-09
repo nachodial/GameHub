@@ -8,32 +8,24 @@ using GameHub.Application.Auth.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
+using GameHub.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 
-public class AuthService
-{
-    private readonly UserManager<Account> _userManager;
-    private readonly AppDbContext _context;
-    private readonly TokenService _tokenService;
-    private readonly UserRoleService _roleService;
-    private readonly ILogger<AuthService> _logger;
-
-    public AuthService(
-        UserManager<Account> userManager,
-        AppDbContext context,
-        TokenService tokenService,
-        UserRoleService userRoleService,
-        ILogger<AuthService> logger
+public class AuthService(
+    UserManager<Account> userManager,
+    AppDbContext context,
+    TokenService tokenService,
+    UserRoleService userRoleService,
+    ILogger<AuthService> logger
         )
-    {
-        _userManager = userManager;
-        _context = context;
-        _tokenService = tokenService;
-        _roleService = userRoleService;
-        _logger = logger;
-    }
+{
+    private readonly UserManager<Account> _userManager = userManager;
+    private readonly AppDbContext _context = context;
+    private readonly TokenService _tokenService = tokenService;
+    private readonly UserRoleService _roleService = userRoleService;
+    private readonly ILogger<AuthService> _logger = logger;
 
     public async Task<IResult> RegisterGuest(HttpContext httpContext)
     {
@@ -88,7 +80,7 @@ public class AuthService
 
     public async Task<IResult> RegisterAsync(ClaimsPrincipal principal, RegisterRequest req)
     {
-        var userId = int.Parse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+        var userId = principal.GetUserId();
         var user = await _context.HubUsers.Include(u => u.Account).FirstOrDefaultAsync(u => u.Id == userId);
 
         if (user is null)

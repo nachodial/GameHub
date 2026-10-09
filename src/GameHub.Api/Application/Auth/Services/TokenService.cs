@@ -10,15 +10,11 @@ using GameHub.Infrastructure.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
-public class TokenService
-{
-    private readonly JwtOptions _jwtOptions;
-    public TokenService(
-        IOptions<JwtOptions> jwtOptions
+public class TokenService(
+    IOptions<JwtOptions> jwtOptions
     )
-    {
-        _jwtOptions = jwtOptions.Value;
-    }
+{
+    private readonly JwtOptions _jwtOptions = jwtOptions.Value;
 
     public string GenerateAccessToken(
         User user,

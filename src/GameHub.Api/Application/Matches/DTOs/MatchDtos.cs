@@ -42,6 +42,22 @@ public record CreateMatchRequest(
     IReadOnlyCollection<MatchConfigurationRequest>? Configurations
 );
 
+public record CreateCustomMatchRequest(
+    int GameId,
+    MatchVisibility Visibility,
+    string? JoinCode,
+    string? Password,
+    int? Seat,
+    IReadOnlyCollection<MatchConfigurationRequest>? Configurations
+);
+
+public record JoinMatchRequest(
+    string? JoinCode,
+    string? Password,
+    int? Seat,
+    ParticipantType Type
+);
+
 public record ReplaceMatchRequest(
     int GameId,
     int? OwnerUserId,

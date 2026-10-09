@@ -5,14 +5,9 @@ using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-public class UserRoleService
+public class UserRoleService(AppDbContext context)
 {
-    private readonly AppDbContext _context;
-
-    public UserRoleService(AppDbContext context)
-    {
-        _context = context;
-    }
+    private readonly AppDbContext _context = context;
 
     public async Task<List<UserRole>> GetRolesAsync(int userId)
     {
