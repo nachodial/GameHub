@@ -24,5 +24,7 @@ public class ConnectFourInstanceConfig : IEntityTypeConfiguration<ConnectFourIns
                 (a, b) => a.SequenceEqual(b), //equality
                 v => v.GetHashCode(), // hash code
                 v => v)); //snapshot
+
+        builder.Property(c => c.Version).IsRowVersion();
     }
 }

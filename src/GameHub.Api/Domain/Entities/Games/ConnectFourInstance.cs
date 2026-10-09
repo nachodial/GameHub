@@ -9,6 +9,8 @@ public class ConnectFourInstance
     public int[][] BoardState { get; set; } = [];
     public PlayerColor Turn { get; set; }
     public PlayerColor? Winner { get; set; }
+
+    public uint Version { get; set; }
 }
 
 /*

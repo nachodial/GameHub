@@ -286,6 +286,12 @@ namespace GameHub.Api.Migrations
                     b.Property<int>("Turn")
                         .HasColumnType("integer");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int?>("Winner")
                         .HasColumnType("integer");
 
@@ -648,7 +654,8 @@ namespace GameHub.Api.Migrations
                                 .HasForeignKey("ConfigurationId");
                         });
 
-                    b.Navigation("Validation");
+                    b.Navigation("Validation")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GameHub.Domain.Entities.ConfigurationOption", b =>
