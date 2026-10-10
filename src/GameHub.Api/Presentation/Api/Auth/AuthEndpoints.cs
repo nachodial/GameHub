@@ -1,8 +1,8 @@
-namespace GameHub.Api.Auth;
+namespace GameHub.Presentation.Api.Auth;
 
 using System.Security.Claims;
 using GameHub.Domain.Enums;
-using GameHub.Api.Filters;
+using GameHub.Presentation.Filters;
 using GameHub.Application.Auth.DTOs;
 using GameHub.Application.Auth.Services;
 

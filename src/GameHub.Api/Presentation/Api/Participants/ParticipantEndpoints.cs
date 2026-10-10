@@ -1,6 +1,6 @@
-namespace GameHub.Api.Participants;
+namespace GameHub.Presentation.Api.Participants;
 
-using GameHub.Api.Filters;
+using GameHub.Presentation.Filters;
 using GameHub.Application.Participants.DTOs;
 using GameHub.Application.Participants.Services;
 using GameHub.Domain.Enums;

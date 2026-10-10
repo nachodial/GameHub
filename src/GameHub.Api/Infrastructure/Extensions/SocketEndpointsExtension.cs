@@ -1,4 +1,4 @@
-using GameHub.Infrastructure.RealTime;
+using GameHub.Presentation.RealTime;
 
 namespace GameHub.Infrastructure.Extensions;
 

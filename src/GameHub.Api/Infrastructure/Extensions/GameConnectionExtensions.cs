@@ -1,7 +1,7 @@
-// Infrastructure/Extensions/GameConnectionExtensions.cs
 namespace GameHub.Infrastructure.Extensions;
 
 using GameHub.Application.Common.Interfaces;
+using GameHub.Application.GameEngines.ConnectFour;
 using GameHub.Domain.Constants;
 using GameHub.Infrastructure.GameConnection;
 using GameHub.Infrastructure.RealTime;

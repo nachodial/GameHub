@@ -1,6 +1,6 @@
-namespace GameHub.Api.MatchConfigurations;
+namespace GameHub.Presentation.Api.MatchConfigurations;
 
-using GameHub.Api.Filters;
+using GameHub.Presentation.Filters;
 using GameHub.Application.MatchConfigurations.DTOs;
 using GameHub.Application.MatchConfigurations.Services;
 using GameHub.Domain.Enums;

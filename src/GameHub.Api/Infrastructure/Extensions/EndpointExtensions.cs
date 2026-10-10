@@ -1,10 +1,10 @@
-using GameHub.Api.Auth;
-using GameHub.Api.Configurations;
-using GameHub.Api.GameConfigurations;
-using GameHub.Api.Games;
-using GameHub.Api.MatchConfigurations;
-using GameHub.Api.Matches;
-using GameHub.Api.Participants;
+using GameHub.Presentation.Api.Auth;
+using GameHub.Presentation.Api.Configurations;
+using GameHub.Presentation.Api.GameConfigurations;
+using GameHub.Presentation.Api.Games;
+using GameHub.Presentation.Api.MatchConfigurations;
+using GameHub.Presentation.Api.Matches;
+using GameHub.Presentation.Api.Participants;
 
 namespace GameHub.Infrastructure.Extensions;
 

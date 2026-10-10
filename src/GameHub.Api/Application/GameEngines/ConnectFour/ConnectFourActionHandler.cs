@@ -1,10 +1,9 @@
-namespace GameHub.Infrastructure.GameConnection;
+namespace GameHub.Application.GameEngines.ConnectFour;
 
 using System.Security.Claims;
 using System.Text.Json;
 using GameHub.Application.Common.Interfaces;
 using GameHub.Infrastructure.Data;
-using GameHub.Infrastructure.RealTime;
 using Microsoft.AspNetCore.SignalR;
 using GameHub.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +11,7 @@ using GameHub.Domain.Enums.Games;
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Extensions;
+using GameHub.Presentation.RealTime;
 
 public class ConnectFourActionHandler(AppDbContext context, IHubContext<MatchHub> hub) : IGameActionHandler
 {

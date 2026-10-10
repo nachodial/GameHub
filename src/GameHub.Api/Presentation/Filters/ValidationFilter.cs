@@ -1,4 +1,4 @@
-namespace GameHub.Api.Filters;
+namespace GameHub.Presentation.Filters;
 
 using FluentValidation;
 

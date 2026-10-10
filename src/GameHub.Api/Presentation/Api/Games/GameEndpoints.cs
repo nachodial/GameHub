@@ -1,7 +1,7 @@
-namespace GameHub.Api.Games;
+namespace GameHub.Presentation.Api.Games;
 
 using System.Security.Claims;
-using GameHub.Api.Filters;
+using GameHub.Presentation.Filters;
 using GameHub.Application.Games.DTOs;
 using GameHub.Application.Games.Services;
 using GameHub.Domain.Enums;
