@@ -14,7 +14,7 @@ public class Match
     public ICollection<Participant> Participants { get; set; } = [];
     public MatchStatus Status { get; set; }
     public MatchVisibility Visibility { get; set; }
-    public string? JoinCode { get; set; } //solo necesario si visibility es private
+    public string? JoinCode { get; set; } //solo necesario si visibility es private o friendsOnly. Permite acceder a la partida directamente
     public string? PasswordHash { get; set; }//solo necesario si visibility es private
     public ICollection<MatchConfiguration> Configurations = [];
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -1,6 +1,5 @@
 namespace GameHub.Application.Matches.Services;
 
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -21,7 +20,9 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
 
     public async Task<IResult> Index(ClaimsPrincipal principal)
     {
+        //TODO: agregar filtrado y ordenado dinámico
         var userId = principal.GetUserId();
+        //TODO: cuando se agregue soporte para amistades entre users hay que agregar ese chequeo
         var matches = await _context.Matches
             .WithDetails()
             .AsNoTracking()
@@ -71,7 +72,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
             GameId = request.GameId,
             Status = request.Status,
             Visibility = request.Visibility,
-            JoinCode = request.Visibility == MatchVisibility.Private ? request.JoinCode : null,
+            JoinCode = null,
             PasswordHash = request.Password is null ? null : Hash(request.Password),
             Participants = participants,
             Configurations = configurations
@@ -113,7 +114,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
             GameId = request.GameId,
             Status = MatchStatus.Pending,
             Visibility = request.Visibility,
-            JoinCode = request.Visibility == MatchVisibility.Private ? request.JoinCode : null,
+            JoinCode = GenerateJoinCode(),
             PasswordHash = request.Password is null ? null : Hash(request.Password),
             Participants = [participant],
             Configurations = configurations
@@ -319,4 +320,6 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         => principal.IsAdmin() ||
            match.Visibility != MatchVisibility.Private ||
            match.Participants.Any(p => p.UserId == userId);
+
+    private static string GenerateJoinCode() => Guid.NewGuid().ToString("N");
 }

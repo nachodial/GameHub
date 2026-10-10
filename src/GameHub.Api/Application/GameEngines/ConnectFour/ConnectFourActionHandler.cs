@@ -12,6 +12,8 @@ using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Extensions;
 using GameHub.Presentation.RealTime;
+using GameHub.Presentation.RealTime.Methods;
+using GameHub.Application.GameEngines.ConnectFour.Methods;
 
 public class ConnectFourActionHandler(AppDbContext context, IHubContext<MatchHub> hub) : IGameActionHandler
 {
@@ -23,11 +25,12 @@ public class ConnectFourActionHandler(AppDbContext context, IHubContext<MatchHub
     {
         switch (actionType)
         {
-            case "PlacePiece":
+            case var method when method == ServerMethod.PlacePiece.Value:
                 await HandlePlacePieceAsync(match, caller, connectionId, payload, ct);
                 break;
+
             default:
-                await _hub.Clients.Client(connectionId).SendAsync("ActionRejected", $"Acción desconocida: {actionType}", ct);
+                await _hub.Clients.Client(connectionId).SendAsync(ClientMethod.ActionRejected.Value, $"Acción desconocida: {actionType}", ct);
                 break;
         }
     }
@@ -42,7 +45,7 @@ public class ConnectFourActionHandler(AppDbContext context, IHubContext<MatchHub
 
         if (!result.Success)
         {
-            await _hub.Clients.Client(connectionId).SendAsync("ActionRejected", result.Error, ct);
+            await _hub.Clients.Client(connectionId).SendAsync(ClientMethod.ActionRejected.Value, result.Error, ct);
             return;
         }
 
@@ -52,11 +55,20 @@ public class ConnectFourActionHandler(AppDbContext context, IHubContext<MatchHub
             match.EndedAt = DateTime.UtcNow;
         }
 
-        await _context.SaveChangesAsync(ct);
-        await _hub.Clients.Group($"match:{match.Id}").SendAsync("StateUpdated", GameStateUpdatedResponse.FromState(state), ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) //manejar conflicto por concurrencia
+        {
+            await _hub.Clients.Client(connectionId).SendAsync(ClientMethod.ActionRejected.Value, "Ocurrió un conflicto al guardar, el ya fue modificado de forma inesperada", ct);
+            return;
+        }
+
+        await _hub.Clients.Group($"match:{match.Id}").SendAsync(ClientMethod.StateUpdated.Value, GameStateUpdatedResponse.FromState(state), ct);
 
         if (result.IsGameOver)
-            await _hub.Clients.Group($"match:{match.Id}").SendAsync("MatchEnded", new { winner = result.Winner }, ct);
+            await _hub.Clients.Group($"match:{match.Id}").SendAsync(ClientMethod.MatchEnded.Value, new { winner = result.Winner }, ct);
     }
 
     private static PlayerColor ResolveColor(Match match, ClaimsPrincipal principal, CancellationToken ct)

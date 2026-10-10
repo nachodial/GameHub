@@ -28,8 +28,42 @@ public class MatchParticipationService(AppDbContext context)
         if (!CanJoinMatch(match, userId, request, out IResult failResult))
             return failResult;
 
+        if (match!.Visibility == MatchVisibility.Private && !PasswordMatches(match, request))
+        {
+            return Results.Unauthorized();
+        }
+
         //ya se sabe que no es null por CanJoinMatch
         match!.Participants.Add(new Participant
+        {
+            UserId = userId,
+            Seat = request.Seat,
+            Type = request.Type
+        });
+
+        await _context.SaveChangesAsync();
+        return Results.Ok(MatchMapper.ToResponse(match));
+    }
+
+    //TODO: Recordar implementar en el front -> el link del front debe permitir iniciar sesión o iniciar como anónimo en el mismo flujo
+    //De esa forma el usuario que creó la partida puede compartirlo por cualquier medio y a usuarios sin cuenta
+    public async Task<IResult> JoinByCode(string joinCode, JoinMatchRequest request, ClaimsPrincipal principal)
+    {
+        var userId = principal.GetUserId();
+
+        // Buscamos la partida directamente por el JoinCode del link
+        var match = await _context.Matches
+            .WithDetails()
+            .Include(m => m.Game)
+            .FirstOrDefaultAsync(m => m.JoinCode == joinCode);
+
+        if (match is null)
+            return Results.NotFound(new { error = "El enlace de invitación es inválido o la partida ya no existe." });
+
+        if (!CanJoinMatch(match, userId, request, out IResult failResult))
+            return failResult;
+
+        match.Participants.Add(new Participant
         {
             UserId = userId,
             Seat = request.Seat,
@@ -84,12 +118,6 @@ public class MatchParticipationService(AppDbContext context)
             return false;
         }
 
-        if (match.Visibility == MatchVisibility.Private && !CanJoinPrivate(match, request))
-        {
-            failResult = Results.Unauthorized();
-            return false;
-        }
-
         if (match.Participants.Any(p => p.UserId == userId))
         {
             failResult = Results.Conflict(new { error = "El usuario ya participa en la partida." });
@@ -116,11 +144,10 @@ public class MatchParticipationService(AppDbContext context)
         return true;
     }
 
-    private static bool CanJoinPrivate(Match match, JoinMatchRequest request)
+    private static bool PasswordMatches(Match match, JoinMatchRequest request)
     {
-        var joinCodeMatches = match.JoinCode is null || string.Equals(match.JoinCode, request.JoinCode, StringComparison.Ordinal);
         var passwordMatches = match.PasswordHash is null || (request.Password is not null && Hash(request.Password) == match.PasswordHash);
-        return joinCodeMatches && passwordMatches;
+        return passwordMatches;
     }
 
     private static int NextAvailableSeat(Match match)

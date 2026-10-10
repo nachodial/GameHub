@@ -20,6 +20,8 @@ public static class MatchEndpoints
             .AddEndpointFilter<ValidationFilter<CreateCustomMatchRequest>>();
         group.MapPost("/{matchId:int}/join", async (int matchId, JoinMatchRequest request, ClaimsPrincipal principal, MatchParticipationService service) => await service.Join(matchId, request, principal))
             .AddEndpointFilter<ValidationFilter<JoinMatchRequest>>();
+        group.MapPost("/join-by-code/{joinCode}", async (string joinCode, JoinMatchRequest request, ClaimsPrincipal principal, MatchParticipationService service) => await service.JoinByCode(joinCode, request, principal))
+            .AddEndpointFilter<ValidationFilter<JoinMatchRequest>>();
         group.MapDelete("/{matchId:int}/leave", async (int matchId, ClaimsPrincipal principal, MatchParticipationService service) => await service.Leave(matchId, principal));
         group.MapPost("/", async (CreateMatchRequest request, MatchService service) => await service.Create(request))
             .AddEndpointFilter<ValidationFilter<CreateMatchRequest>>()

@@ -1,7 +1,6 @@
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Entities.Games;
 using GameHub.Domain.Enums.Games;
-using Microsoft.EntityFrameworkCore.Update.Internal;
 
 public static class ConnectFourEngine
 {
