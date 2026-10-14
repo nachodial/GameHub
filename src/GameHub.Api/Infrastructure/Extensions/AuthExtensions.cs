@@ -39,6 +39,7 @@ public static class AuthExtensions
                     ValidIssuer = jwtSection["Issuer"],
                     ValidAudience = jwtSection["Audience"],
                     RoleClaimType = "role",
+                    ClockSkew = TimeSpan.FromSeconds(10),
                     IssuerSigningKey = new SymmetricSecurityKey(
                         Encoding.UTF8.GetBytes(jwtSection["Key"]!)),
                 };

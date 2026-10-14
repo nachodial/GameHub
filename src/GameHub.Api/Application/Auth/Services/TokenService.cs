@@ -27,7 +27,7 @@ public class TokenService(
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        // Un claim por cada rol → permite RequireRole() y [Authorize(Roles="Admin")]
+        // Un claim por cada rol -> permite RequireRole() y [Authorize(Roles="Admin")]
         List<Claim> claims = [
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Nickname, user.Nickname),
@@ -56,6 +56,15 @@ public class TokenService(
         return (raw, hash);
     }
 
+    /// <summary>
+    /// Consume el refresh token
+    /// 
+    /// <para>
+    /// IMPORTANTE: el token se actualiza pero no se actualiza la BD, es responsabilidad del caller ejecutar _context.SaveChangesAsync()
+    /// </para>
+    /// </summary>
+    /// <param name="raw"></param>
+    /// <returns></returns>
     public async Task<RefreshToken?> ConsumeRefreshToken(string raw)
     {
         var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
@@ -69,6 +78,15 @@ public class TokenService(
         return stored;
     }
 
+    /// <summary>
+    /// Genera un nuevo refresh token para el usuario y lo guarda en la Cookie http 
+    /// 
+    /// <para>
+    /// IMPORTANTE: el token se crea pero no se actualiza la BD, es responsabilidad del caller ejecutar _context.SaveChangesAsync()
+    /// </para>
+    /// </summary>
+    /// <param name="user"></param>
+    /// <param name="httpContext"></param>
     public void IssueRefreshToken(User user, HttpContext httpContext)   // User, no int; ya no necesita async
     {
         var (raw, hash) = GenerateRefreshToken();

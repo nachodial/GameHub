@@ -2,8 +2,6 @@ namespace GameHub.Application.Auth.Services;
 
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using GameHub.Application.Auth.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
@@ -29,20 +27,25 @@ public class AuthService(
 
     public async Task<IResult> RegisterGuest(HttpContext httpContext)
     {
-        var user = new User
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            Nickname = NicknameGenerator.GenerateRandomNickname()
-        };
+            var user = new User { Nickname = NicknameGenerator.GenerateRandomNickname() };
+            _context.HubUsers.Add(user);
+            _context.UserRoleAssignments.Add(new UserRoleAssignment { User = user, Role = UserRole.Guest });
+            _tokenService.IssueRefreshToken(user, httpContext);
+            try
+            {
+                await _context.SaveChangesAsync();
+                return Results.Ok(new { token = _tokenService.GenerateAccessToken(user, [UserRole.Guest]) });
+            }
+            catch (DbUpdateException)
+            {
+                _context.ChangeTracker.Clear();   // descarta lo que falló
+            }
+        }
 
-        _context.HubUsers.Add(user);
-        _context.UserRoleAssignments.Add(new UserRoleAssignment { User = user, Role = UserRole.Guest });
-
-        await _context.SaveChangesAsync();
-
-        _tokenService.IssueRefreshToken(user, httpContext);
-        var token = _tokenService.GenerateAccessToken(user, [UserRole.Guest]);
-
-        return Results.Ok(new { token });
+        return Results.Conflict();
     }
 
     public async Task<IResult> LoginAsync(HttpContext httpContext, LoginRequest req)
@@ -168,16 +171,14 @@ public class AuthService(
     public async Task<IResult> LogoutAsync(HttpContext httpContext)
     {
         if (!httpContext.Request.Cookies.TryGetValue("refreshToken", out var raw) || string.IsNullOrWhiteSpace(raw))
-            return Results.Unauthorized();
+        {
+            return Results.Ok();
+        }
 
-        var stored = await _tokenService.ConsumeRefreshToken(raw);
-        if (stored is null)
-            return Results.Unauthorized();
-
-        await _context.SaveChangesAsync();
+        if (await _tokenService.ConsumeRefreshToken(raw) != null)
+            await _context.SaveChangesAsync();
 
         httpContext.Response.Cookies.Delete("refreshToken", _tokenService.RefreshCookieOptions());
-
         return Results.Ok();
     }
 
