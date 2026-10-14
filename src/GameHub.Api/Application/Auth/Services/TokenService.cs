@@ -7,14 +7,18 @@ using System.Text;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Configuration;
+using GameHub.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 public class TokenService(
-    IOptions<JwtOptions> jwtOptions
+    IOptions<JwtOptions> jwtOptions,
+    AppDbContext context
     )
 {
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
+    private readonly AppDbContext _context = context;
 
     public string GenerateAccessToken(
         User user,
@@ -29,7 +33,7 @@ public class TokenService(
             new(JwtRegisteredClaimNames.Nickname, user.Nickname),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new Claim("isGuest", (roles.Count == 1 && roles[0] == UserRole.Guest).ToString().ToLowerInvariant()),
-            ..roles.Select(r => new Claim(ClaimTypes.Role, r.ToString()))
+            ..roles.Select(r => new Claim("role", r.ToString()))
         ];
 
         // claims.AddRange(roles.Select(r => new Claim("role", r)));
@@ -50,5 +54,45 @@ public class TokenService(
         var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
 
         return (raw, hash);
+    }
+
+    public async Task<RefreshToken?> ConsumeRefreshToken(string raw)
+    {
+        var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+        var stored = await _context.RefreshTokens.Include(rt => rt.User)
+            .FirstOrDefaultAsync(rt => rt.TokenHash == hash);
+
+        if (stored is null || stored.RevokedAt is not null || stored.ExpiresAt < DateTime.UtcNow)
+            return null;
+
+        stored.RevokedAt = DateTime.UtcNow;
+        return stored;
+    }
+
+    public void IssueRefreshToken(User user, HttpContext httpContext)   // User, no int; ya no necesita async
+    {
+        var (raw, hash) = GenerateRefreshToken();
+        _context.RefreshTokens.Add(new RefreshToken
+        {
+            User = user,
+            TokenHash = hash,
+            DeviceInfo = httpContext.Request.Headers.UserAgent.ToString(),
+            ExpiresAt = DateTime.UtcNow.AddDays(60)
+        });
+
+        //envío como parte las cookies para guardar de forma segura en el front
+        httpContext.Response.Cookies.Append("refreshToken", raw, RefreshCookieOptions());
+    }
+
+    public CookieOptions RefreshCookieOptions()
+    {
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Expires = DateTime.UtcNow.AddDays(60),
+            Path = "/api/auth"
+        };
     }
 }

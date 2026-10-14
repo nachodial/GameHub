@@ -6,7 +6,7 @@ public static class CorsExtensions
     {
         var allowedOrigins = configuration
             .GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-        Console.WriteLine($"Allowed Origins: {string.Join(", ", allowedOrigins)}");
+
         services.AddCors(opt => opt.AddPolicy("DefaultPolicy", policy =>
             policy.WithOrigins(allowedOrigins)
                 .AllowAnyHeader()

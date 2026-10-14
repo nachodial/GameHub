@@ -38,8 +38,9 @@ public static class AuthExtensions
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwtSection["Issuer"],
                     ValidAudience = jwtSection["Audience"],
+                    RoleClaimType = "role",
                     IssuerSigningKey = new SymmetricSecurityKey(
-                        Encoding.UTF8.GetBytes(jwtSection["Key"]!))
+                        Encoding.UTF8.GetBytes(jwtSection["Key"]!)),
                 };
                 opt.Events = new JwtBearerEvents
                 {

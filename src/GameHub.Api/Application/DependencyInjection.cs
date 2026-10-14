@@ -1,6 +1,11 @@
 using GameHub.Application.Auth.Services;
 using GameHub.Application.Configuration.Services;
 using GameHub.Application.Configuration.Validators;
+using GameHub.Application.GameConfigurations.Services;
+using GameHub.Application.Games.Services;
+using GameHub.Application.MatchConfigurations.Services;
+using GameHub.Application.Matches.Services;
+using GameHub.Application.Participants.Services;
 
 public static class DependencyInjection
 {
@@ -15,11 +20,12 @@ public static class DependencyInjection
         services.AddScoped<TokenService>();
         services.AddScoped<UserRoleService>();
         services.AddScoped<ConfigurationService>();
-        services.AddScoped<GameHub.Application.Games.Services.GameService>();
-        services.AddScoped<GameHub.Application.GameConfigurations.Services.GameConfigurationService>();
-        services.AddScoped<GameHub.Application.Matches.Services.MatchService>();
-        services.AddScoped<GameHub.Application.MatchConfigurations.Services.MatchConfigurationService>();
-        services.AddScoped<GameHub.Application.Participants.Services.ParticipantService>();
+        services.AddScoped<GameService>();
+        services.AddScoped<GameConfigurationService>();
+        services.AddScoped<MatchService>();
+        services.AddScoped<MatchParticipationService>();
+        services.AddScoped<MatchConfigurationService>();
+        services.AddScoped<ParticipantService>();
 
         //validación para los distintos tipos de datos en Configuration
         services.AddScoped<IConfigurationValueValidator, BooleanConfigurationValueValidator>();

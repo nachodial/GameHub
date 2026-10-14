@@ -14,7 +14,8 @@ public static class AuthEndpoints
 
         group.MapPost("/anonymous", async (HttpContext httpContext, AuthService service) => await service.RegisterGuest(httpContext));
         group.MapPost("/register", Register).AddEndpointFilter<ValidationFilter<RegisterRequest>>().RequireAuthorization();
-        group.MapPost("/login", async (LoginRequest request, AuthService service) => await service.LoginAsync(request)).AddEndpointFilter<ValidationFilter<LoginRequest>>();
+        group.MapPost("/login", async (LoginRequest request, HttpContext httpContext, AuthService service) => await service.LoginAsync(httpContext, request)).AddEndpointFilter<ValidationFilter<LoginRequest>>();
+        group.MapPost("/logout", async (HttpContext httpContext, AuthService service) => await service.LogoutAsync(httpContext));
         group.MapGet("/me", async (ClaimsPrincipal principal, AuthService service) => await service.GetMeAsync(principal)).RequireAuthorization();
 
         group.MapPost("/refresh", async (HttpContext httpContext, AuthService service) => await service.RefreshAccessToken(httpContext));
