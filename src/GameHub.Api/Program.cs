@@ -38,10 +38,7 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.SetupCors(builder.Configuration);
 builder.Services.SetupOpenApi();
 builder.Services.AddGameConnectionHandlers();
-builder.Services.AddSignalR(options =>
-{
-    options.EnableDetailedErrors = true;
-});
+builder.Services.SetupWebSocket();
 
 // ── FluentValidation ──────────────────────────────────────────────────────
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
