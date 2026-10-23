@@ -6,6 +6,7 @@ using GameHub.Application.Games.Services;
 using GameHub.Application.MatchConfigurations.Services;
 using GameHub.Application.Matches.Services;
 using GameHub.Application.Participants.Services;
+using GameHub.Application.Users.Services;
 
 public static class DependencyInjection
 {
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<MatchParticipationService>();
         services.AddScoped<MatchConfigurationService>();
         services.AddScoped<ParticipantService>();
+        services.AddScoped<UserService>();
 
         //validación para los distintos tipos de datos en Configuration
         services.AddScoped<IConfigurationValueValidator, BooleanConfigurationValueValidator>();

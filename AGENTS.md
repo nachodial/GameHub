@@ -11,6 +11,15 @@ GameHub is a .NET 10 ASP.NET Core Minimal API project. The solution is `GameHub.
 
 Follow the existing feature shape when adding modules, for example `Application/Matches/{DTOs,Services,Validators}` plus `Api/Matches/MatchEndpoints.cs`.
 
+## Guest & Account Flow
+
+Every session starts as an anonymous `User`; an `Account` is optional and can be added later.
+
+- `POST /api/auth/anonymous` creates a `User` with a random nickname and the `Guest` role, and issues a refresh token.
+- `POST /api/auth/register` (authenticated) attaches an `Account` to the **same** `User`, removes `Guest`, adds `Player`, and returns a new token. Profile data is preserved.
+- `POST /api/auth/login` authenticates an account; `POST /api/auth/refresh` rotates the refresh cookie; `POST /api/auth/logout` revokes it.
+- The JWT carries `sub`, `nickname`, `isGuest`, and `roles`. `GET /api/auth/me` returns `UserDto` (`id`, `email`, `nickname`, `avatar`, `roles`); `email` is non-null only for registered users.
+
 ## Build, Test, and Development Commands
 
 - `dotnet restore GameHub.slnx` restores NuGet packages.

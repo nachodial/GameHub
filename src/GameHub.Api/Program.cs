@@ -33,6 +33,7 @@ builder.Host.UseSerilog((ctx, services, config) =>
 
 builder.Services.AddConfiguration(builder.Configuration);
 builder.Services.AddDatabase(builder.Configuration);
+builder.Services.AddStorage();
 builder.Services.AddCache(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.SetupCors(builder.Configuration);
@@ -62,6 +63,7 @@ app.UseSerilogRequestLogging();
 app.UseCors("DefaultPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseStaticFiles();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

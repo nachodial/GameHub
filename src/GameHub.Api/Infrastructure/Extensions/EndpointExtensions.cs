@@ -5,6 +5,7 @@ using GameHub.Presentation.Api.Games;
 using GameHub.Presentation.Api.MatchConfigurations;
 using GameHub.Presentation.Api.Matches;
 using GameHub.Presentation.Api.Participants;
+using GameHub.Presentation.Api.Users;
 
 namespace GameHub.Infrastructure.Extensions;
 
@@ -19,6 +20,7 @@ public static class EndpointExtensions
         app.MapMatchEndpoints();
         app.MapMatchConfigurationEndpoints();
         app.MapParticipantEndpoints();
+        app.MapUserEndpoints();
 
         return app;
     }
