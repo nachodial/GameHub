@@ -6,7 +6,11 @@ namespace GameHub.Application.Matches.Mappers;
 
 public class MatchMapper
 {
-    public static MatchResponse ToResponse(Match match)
+    /// <summary>
+    /// Mapea una partida. El <c>JoinCode</c> es un secreto de invitación: sólo debe
+    /// exponerse a participantes o administradores.
+    /// </summary>
+    public static MatchResponse ToResponse(Match match, bool includeJoinCode = false)
     {
         return new MatchResponse(
             match.Id,
@@ -15,7 +19,7 @@ public class MatchMapper
             match.IsCustomMatch,
             match.Status,
             match.Visibility,
-            match.JoinCode,
+            includeJoinCode ? match.JoinCode : null,
             match.CreatedAt,
             match.EndedAt,
             match.Participants
@@ -24,6 +28,8 @@ public class MatchMapper
                 .Select(p => new ParticipantResponse(
                     p.Id,
                     p.UserId,
+                    p.User?.Nickname ?? $"U-{p.UserId}",
+                    p.User?.Avatar,
                     p.Seat,
                     p.Type))
                 .ToList(),

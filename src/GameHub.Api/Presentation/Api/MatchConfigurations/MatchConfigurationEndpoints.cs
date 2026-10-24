@@ -1,7 +1,11 @@
 namespace GameHub.Presentation.Api.MatchConfigurations;
 
+using System.Threading;
+using Microsoft.AspNetCore.Mvc;
 using GameHub.Presentation.Filters;
+using GameHub.Application.Common.Models;
 using GameHub.Application.MatchConfigurations.DTOs;
+using GameHub.Application.MatchConfigurations.Queries;
 using GameHub.Application.MatchConfigurations.Services;
 using GameHub.Domain.Enums;
 
@@ -13,7 +17,10 @@ public static class MatchConfigurationEndpoints
             .WithTags("MatchConfigurations")
             .RequireAuthorization(UserRole.Admin.ToString());
 
-        group.MapGet("/", async (MatchConfigurationService service) => await service.Index());
+        group.MapGet("/", async ([AsParameters] PageRequest page, [AsParameters] MatchConfigurationFilter filter,
+                MatchConfigurationService service, CancellationToken ct)
+            => await service.Index(page, filter, ct))
+            .AddEndpointFilter<ValidationFilter<PageRequest>>();
         group.MapGet("/{id:int}", async (int id, MatchConfigurationService service) => await service.Show(id));
         group.MapPost("/", async (CreateMatchConfigurationRequest request, MatchConfigurationService service) => await service.Create(request))
             .AddEndpointFilter<ValidationFilter<CreateMatchConfigurationRequest>>();

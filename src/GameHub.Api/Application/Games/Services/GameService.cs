@@ -1,7 +1,10 @@
 namespace GameHub.Application.Games.Services;
 
 using System.Security.Claims;
+using GameHub.Application.Common.Extensions;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Games.DTOs;
+using GameHub.Application.Games.Queries;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
@@ -12,16 +15,31 @@ public class GameService(AppDbContext context)
 {
     private readonly AppDbContext _context = context;
 
-    public async Task<IResult> Index(ClaimsPrincipal principal)
+    /// <summary>
+    /// Listado paginado. 
+    /// Orden de aplicación: seguridad/visibilidad → filtros → búsqueda → orden → conteo → paginado → includes → mapeo.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, GameFilter filter, ClaimsPrincipal principal, CancellationToken ct = default)
     {
-        var games = await Query()
-            .AsNoTracking()
-            .Where(g => principal.IsAdmin() || !g.Hidden)
-            .OrderBy(g => g.Name)
-            .ThenBy(g => g.Version)
-            .ToListAsync();
+        IQueryable<Game> query = _context.Games.AsNoTracking();
 
-        return Results.Ok(games.Select(ToResponse));
+        // La restricción de visibilidad va primero y no depende de los filtros del cliente
+        if (!principal.IsAdmin())
+            query = query.Where(g => !g.Hidden);
+
+        query = query.ApplyFilter(filter).ApplySearch(page.Search);
+
+        if (!query.TryApplySort(page.Sort, GameQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered
+            .Include(g => g.Configurations)
+                .ThenInclude(gc => gc.Configuration)
+                    .ThenInclude(c => c.Options)
+            .AsSplitQuery()
+            .ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(ToResponse));
     }
 
     public async Task<IResult> Show(int gameId, ClaimsPrincipal principal)
@@ -70,7 +88,10 @@ public class GameService(AppDbContext context)
         _context.Games.Add(game);
         await _context.SaveChangesAsync();
 
-        await _context.Entry(game).Collection(g => g.Configurations).Query().Include(gc => gc.Configuration).LoadAsync();
+        await _context.Entry(game).Collection(g => g.Configurations).Query()
+            .Include(gc => gc.Configuration)
+            .ThenInclude(c => c.Options)
+            .LoadAsync();
 
         return Results.Created($"/api/games/{game.Id}", ToResponse(game));
     }
@@ -166,7 +187,8 @@ public class GameService(AppDbContext context)
     private IQueryable<Game> Query()
         => _context.Games
             .Include(g => g.Configurations)
-            .ThenInclude(gc => gc.Configuration);
+                .ThenInclude(gc => gc.Configuration)
+                    .ThenInclude(c => c.Options);
 
     private async Task<string?> ValidateUniqueness(string name, int version, string slug, int? excludedId = null)
     {
@@ -221,6 +243,19 @@ public class GameService(AppDbContext context)
                     gc.Id,
                     gc.ConfigId,
                     gc.Configuration.Name,
-                    gc.Configuration.DisplayName))
+                    gc.Configuration.DisplayName,
+                    gc.Configuration.Description,
+                    gc.Configuration.Required,
+                    gc.Configuration.DefaultValue,
+                    gc.Configuration.DataType,
+                    gc.Configuration.Options
+                        .OrderBy(o => o.Order)
+                        .ThenBy(o => o.Name)
+                        .Select(o => new ConfigurationOptionResponse(
+                            o.Id,
+                            o.Name,
+                            o.DisplayName,
+                            o.Description))
+                        .ToList()))
                 .ToList());
 }

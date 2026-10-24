@@ -20,6 +20,15 @@ Every session starts as an anonymous `User`; an `Account` is optional and can be
 - `POST /api/auth/login` authenticates an account; `POST /api/auth/refresh` rotates the refresh cookie; `POST /api/auth/logout` revokes it.
 - The JWT carries `sub`, `nickname`, `isGuest`, and `roles`. `GET /api/auth/me` returns `UserDto` (`id`, `email`, `nickname`, `avatar`, `roles`); `email` is non-null only for registered users.
 
+## Matchmaking & Private Invites
+
+- `GET /api/matches` is paginated (`{ items, page, pageSize, totalCount, totalPages }`) and supports `gameId`, `status`, `visibility`, `participantUserId`, `createdFrom`, `createdTo`, `sort`, `page`, and `pageSize` filters.
+- `Pending` matches are the ones waiting for players. Private matches are listed publicly; joining by id requires the password. `FriendsOnly` is not enforced until friendships exist.
+- `POST /api/matches/custom` creates a pending custom match. The backend always generates a unique `JoinCode`. A private match requires a password. The creator is added as the first player with the selected seat.
+- The invitation link is `/join?code={joinCode}`. It calls `POST /api/matches/join-by-code/{joinCode}`. The code is a bearer invitation and bypasses the private-match password, so never expose it to non-participants. `JoinByCode` is idempotent for users who already participate.
+- `ParticipantResponse` includes `nickname` and `avatar` for lobby display. Guests can create and join matches; they only risk losing the account if the session is lost.
+- Waiting-room realtime events use `RealtimeHub` groups (`match:{matchId}`): `MatchUpdated`, `MatchStarted`, and `MatchCanceled`. The client must join the group with `JoinMatchGroup(matchId)` and re-fetch on reconnect.
+
 ## Build, Test, and Development Commands
 
 - `dotnet restore GameHub.slnx` restores NuGet packages.

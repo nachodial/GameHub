@@ -1,8 +1,11 @@
 namespace GameHub.Presentation.Api.Matches;
 
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using GameHub.Presentation.Filters;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Matches.DTOs;
+using GameHub.Application.Matches.Queries;
 using GameHub.Application.Matches.Services;
 using GameHub.Domain.Enums;
 
@@ -14,7 +17,10 @@ public static class MatchEndpoints
             .WithTags("Matches")
             .RequireAuthorization(UserRole.Guest.ToString());
 
-        group.MapGet("/", async (ClaimsPrincipal principal, MatchService service) => await service.Index(principal));
+        group.MapGet("/", async ([AsParameters] PageRequest page, [AsParameters] MatchFilter filter,
+                ClaimsPrincipal principal, MatchService service, CancellationToken ct)
+            => await service.Index(page, filter, principal, ct))
+            .AddEndpointFilter<ValidationFilter<PageRequest>>();
         group.MapGet("/{matchId:int}", async (int matchId, ClaimsPrincipal principal, MatchService service) => await service.Show(matchId, principal));
         group.MapPost("/custom", async (CreateCustomMatchRequest request, ClaimsPrincipal principal, MatchService service) => await service.CreateCustom(request, principal))
             .AddEndpointFilter<ValidationFilter<CreateCustomMatchRequest>>();

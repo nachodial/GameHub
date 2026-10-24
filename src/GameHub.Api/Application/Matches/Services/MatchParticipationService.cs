@@ -2,6 +2,7 @@ using System;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using GameHub.Application.Common.Interfaces;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Application.Matches.Mappers;
 using GameHub.Application.Matches.Queries;
@@ -13,9 +14,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GameHub.Application.Matches.Services;
 
-public class MatchParticipationService(AppDbContext context)
+public class MatchParticipationService(AppDbContext context, IRealtimeNotifier realtime)
 {
     private readonly AppDbContext _context = context;
+    private readonly IRealtimeNotifier _realtime = realtime;
 
     public async Task<IResult> Join(int matchId, JoinMatchRequest request, ClaimsPrincipal principal)
     {
@@ -33,16 +35,22 @@ public class MatchParticipationService(AppDbContext context)
             return Results.Unauthorized();
         }
 
+        var user = await _context.HubUsers.FindAsync(userId);
+        if (user is null)
+            return Results.Unauthorized();
+
         //ya se sabe que no es null por CanJoinMatch
         match!.Participants.Add(new Participant
         {
             UserId = userId,
+            User = user,
             Seat = request.Seat,
             Type = request.Type
         });
 
         await _context.SaveChangesAsync();
-        return Results.Ok(MatchMapper.ToResponse(match));
+        await NotifyUpdatedAsync(match);
+        return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     //TODO: Recordar implementar en el front -> el link del front debe permitir iniciar sesión o iniciar como anónimo en el mismo flujo
@@ -60,18 +68,28 @@ public class MatchParticipationService(AppDbContext context)
         if (match is null)
             return Results.NotFound(new { error = "El enlace de invitación es inválido o la partida ya no existe." });
 
+        // El link es idempotente: si el usuario ya está dentro, lo llevamos a la sala.
+        if (match.Participants.Any(p => p.UserId == userId))
+            return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
+
         if (!CanJoinMatch(match, userId, request, out IResult failResult))
             return failResult;
+
+        var user = await _context.HubUsers.FindAsync(userId);
+        if (user is null)
+            return Results.Unauthorized();
 
         match.Participants.Add(new Participant
         {
             UserId = userId,
+            User = user,
             Seat = request.Seat,
             Type = request.Type
         });
 
         await _context.SaveChangesAsync();
-        return Results.Ok(MatchMapper.ToResponse(match));
+        await NotifyUpdatedAsync(match);
+        return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     public async Task<IResult> Leave(int matchId, ClaimsPrincipal principal)
@@ -93,8 +111,12 @@ public class MatchParticipationService(AppDbContext context)
 
         _context.Participants.Remove(participant);
         await _context.SaveChangesAsync();
-        return Results.Ok(MatchMapper.ToResponse(match));
+        await NotifyUpdatedAsync(match);
+        return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
     }
+
+    private Task NotifyUpdatedAsync(Match match)
+        => _realtime.SendToMatchAsync(match.Id, "MatchUpdated", new { matchId = match.Id });
 
     private bool CanJoinMatch(Match? match, int userId, JoinMatchRequest request, out IResult failResult)
     {
@@ -124,6 +146,7 @@ public class MatchParticipationService(AppDbContext context)
             return false;
         }
 
+        // TODO: validar el asiento de forma atómica al persistir para evitar carreras entre joins.
         int? seat = request.Type == ParticipantType.Player ? request.Seat ?? NextAvailableSeat(match) : null;
         if (seat.HasValue && match.Participants.Any(p => p.Seat == seat.Value))
         {

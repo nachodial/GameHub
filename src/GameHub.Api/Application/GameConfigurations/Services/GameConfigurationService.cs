@@ -1,6 +1,9 @@
 namespace GameHub.Application.GameConfigurations.Services;
 
+using GameHub.Application.Common.Extensions;
+using GameHub.Application.Common.Models;
 using GameHub.Application.GameConfigurations.DTOs;
+using GameHub.Application.GameConfigurations.Queries;
 using GameHub.Domain.Entities;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -9,15 +12,22 @@ public class GameConfigurationService(AppDbContext context)
 {
     private readonly AppDbContext _context = context;
 
-    public async Task<IResult> Index()
+    /// <summary>
+    /// Listado paginado. Orden de aplicación: filtros → orden
+    /// → conteo → paginado → includes → mapeo.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, GameConfigurationFilter filter, CancellationToken ct = default)
     {
-        var items = await Query()
+        var query = Query()
             .AsNoTracking()
-            .OrderBy(gc => gc.Game.Name)
-            .ThenBy(gc => gc.Configuration.Order)
-            .ToListAsync();
+            .ApplyFilter(filter);
 
-        return Results.Ok(items.Select(ToResponse));
+        if (!query.TryApplySort(page.Sort, GameConfigurationQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered.ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(ToResponse));
     }
 
     public async Task<IResult> Show(int id)

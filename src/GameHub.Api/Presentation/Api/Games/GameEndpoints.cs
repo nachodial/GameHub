@@ -2,7 +2,9 @@ namespace GameHub.Presentation.Api.Games;
 
 using System.Security.Claims;
 using GameHub.Presentation.Filters;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Games.DTOs;
+using GameHub.Application.Games.Queries;
 using GameHub.Application.Games.Services;
 using GameHub.Domain.Enums;
 
@@ -14,7 +16,10 @@ public static class GameEndpoints
             .WithTags("Games")
             .RequireAuthorization(UserRole.Guest.ToString());
 
-        group.MapGet("/", async (ClaimsPrincipal principal, GameService service) => await service.Index(principal));
+        group.MapGet("/", async ([AsParameters] PageRequest page, [AsParameters] GameFilter filter,
+                ClaimsPrincipal principal, GameService service, CancellationToken ct)
+            => await service.Index(page, filter, principal, ct))
+            .AddEndpointFilter<ValidationFilter<PageRequest>>();
         group.MapGet("/{gameId:int}", async (int gameId, ClaimsPrincipal principal, GameService service) => await service.Show(gameId, principal));
         group.MapPost("/", async (CreateGameRequest request, GameService service) => await service.Create(request))
             .AddEndpointFilter<ValidationFilter<CreateGameRequest>>()

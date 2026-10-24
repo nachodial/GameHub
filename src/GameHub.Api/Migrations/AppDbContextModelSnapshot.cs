@@ -370,9 +370,17 @@ namespace GameHub.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("EndedAt");
+
                     b.HasIndex("GameId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("Visibility");
 
                     b.ToTable("Matches");
                 });

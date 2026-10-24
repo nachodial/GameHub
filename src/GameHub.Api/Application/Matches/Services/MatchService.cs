@@ -3,6 +3,9 @@ namespace GameHub.Application.Matches.Services;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using GameHub.Application.Common.Extensions;
+using GameHub.Application.Common.Interfaces;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Configuration.Validators;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Application.Matches.Mappers;
@@ -13,24 +16,40 @@ using GameHub.Infrastructure.Data;
 using GameHub.Infrastructure.Extensions;
 using Microsoft.EntityFrameworkCore;
 
-public class MatchService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
+public class MatchService(
+    AppDbContext context,
+    ConfigurationValueValidatorFactory validatorFactory,
+    IRealtimeNotifier realtime)
 {
     private readonly AppDbContext _context = context;
     private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
+    private readonly IRealtimeNotifier _realtime = realtime;
 
-    public async Task<IResult> Index(ClaimsPrincipal principal)
+    /// <summary>
+    /// Listado paginado. Orden de aplicación: filtros → orden → conteo → paginado
+    /// → includes → mapeo.
+    /// Las partidas privadas también se listan: el password sólo se exige al unirse.
+    /// El JoinCode queda oculto para quien no participa.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, MatchFilter filter, ClaimsPrincipal principal, CancellationToken ct = default)
     {
-        //TODO: agregar filtrado y ordenado dinámico
         var userId = principal.GetUserId();
-        //TODO: cuando se agregue soporte para amistades entre users hay que agregar ese chequeo
-        var matches = await _context.Matches
-            .WithDetails()
-            .AsNoTracking()
-            .Where(m => principal.IsAdmin() || m.Visibility != MatchVisibility.Private || m.Participants.Any(p => p.UserId == userId))
-            .OrderByDescending(m => m.CreatedAt)
-            .ToListAsync();
+        var isAdmin = principal.IsAdmin();
+        //TODO: cuando se agregue soporte para amistades entre users hay que filtrar FriendsOnly
+        IQueryable<Match> query = _context.Matches.AsNoTracking();
 
-        return Results.Ok(matches.Select(MatchMapper.ToResponse));
+        query = query.ApplyFilter(filter);
+
+        if (!query.TryApplySort(page.Sort, MatchQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered
+            .WithDetails()
+            .AsSplitQuery()
+            .ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(m =>
+            MatchMapper.ToResponse(m, CanSeeJoinCode(m, userId, isAdmin))));
     }
 
     public async Task<IResult> Show(int matchId, ClaimsPrincipal principal)
@@ -44,10 +63,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         if (match is null)
             return Results.NotFound();
 
-        if (!CanRead(match, userId, principal))
-            return Results.Forbid();
-
-        return Results.Ok(MatchMapper.ToResponse(match));
+        return Results.Ok(MatchMapper.ToResponse(match, CanSeeJoinCode(match, userId, principal.IsAdmin())));
     }
 
     public async Task<IResult> Create(CreateMatchRequest request)
@@ -88,7 +104,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         }
 
         await LoadDetails(match);
-        return Results.Created($"/api/matches/{match.Id}", MatchMapper.ToResponse(match));
+        return Results.Created($"/api/matches/{match.Id}", MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     public async Task<IResult> CreateCustom(CreateCustomMatchRequest request, ClaimsPrincipal principal)
@@ -97,6 +113,9 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         var game = await _context.Games.FindAsync(request.GameId);
         if (game is null || game.Hidden)
             return Results.BadRequest(new { error = "El juego no existe." });
+
+        if (request.Seat.HasValue && game.MaxPlayers.HasValue && request.Seat > game.MaxPlayers)
+            return Results.BadRequest(new { error = "El asiento elegido no existe para este juego." });
 
         var configurations = await BuildConfigurations(request.GameId, request.Configurations);
         if (configurations is null)
@@ -115,7 +134,9 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
             Status = MatchStatus.Pending,
             Visibility = request.Visibility,
             JoinCode = GenerateJoinCode(),
-            PasswordHash = request.Password is null ? null : Hash(request.Password),
+            PasswordHash = request.Visibility == MatchVisibility.Private && request.Password is not null
+                ? Hash(request.Password)
+                : null,
             Participants = [participant],
             Configurations = configurations
         };
@@ -127,7 +148,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         await _context.SaveChangesAsync();
 
         await LoadDetails(match);
-        return Results.Created($"/api/matches/{match.Id}", MatchMapper.ToResponse(match));
+        return Results.Created($"/api/matches/{match.Id}", MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     public async Task<IResult> Replace(int matchId, ReplaceMatchRequest request)
@@ -140,11 +161,13 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         if (validationError is not null)
             return validationError;
 
-        UpdateMatchProperties(match!, request, participants!, configurations!);
+        var previousStatus = match!.Status;
+        UpdateMatchProperties(match, request, participants!, configurations!);
         await _context.SaveChangesAsync();
+        await NotifyStatusChangeAsync(match, previousStatus);
 
-        await LoadDetails(match!);
-        return Results.Ok(MatchMapper.ToResponse(match!));
+        await LoadDetails(match);
+        return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     public async Task<IResult> Update(int matchId, UpdateMatchRequest request)
@@ -155,6 +178,8 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
 
         if (match is null)
             return Results.NotFound();
+
+        var previousStatus = match.Status;
 
         if (request.GameId.HasValue)
         {
@@ -185,7 +210,8 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
         }
 
         await _context.SaveChangesAsync();
-        return Results.Ok(MatchMapper.ToResponse(match));
+        await NotifyStatusChangeAsync(match, previousStatus);
+        return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
     public async Task<IResult> Delete(int matchId)
@@ -199,6 +225,7 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
 
         _context.Matches.Remove(match);
         await _context.SaveChangesAsync();
+        await _realtime.SendToMatchAsync(matchId, "MatchCanceled", new { matchId });
         return Results.NoContent();
     }
 
@@ -306,7 +333,9 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
 
     private async Task LoadDetails(Match match)
     {
-        await _context.Entry(match).Collection(m => m.Participants).LoadAsync();
+        await _context.Entry(match).Collection(m => m.Participants).Query()
+            .Include(p => p.User)
+            .LoadAsync();
         await _context.Entry(match).Collection(m => m.Configurations).Query()
             .Include(mc => mc.GameConfiguration)
             .ThenInclude(gc => gc.Configuration)
@@ -316,10 +345,26 @@ public class MatchService(AppDbContext context, ConfigurationValueValidatorFacto
     private static string Hash(string value)
         => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static bool CanRead(Match match, int userId, ClaimsPrincipal principal)
-        => principal.IsAdmin() ||
-           match.Visibility != MatchVisibility.Private ||
-           match.Participants.Any(p => p.UserId == userId);
+    /// <summary>
+    /// El JoinCode permite entrar sin password, por eso sólo lo ven participantes y admins.
+    /// </summary>
+    private static bool CanSeeJoinCode(Match match, int userId, bool isAdmin)
+        => isAdmin || match.Participants.Any(p => p.UserId == userId);
+
+    private Task NotifyStatusChangeAsync(Match match, MatchStatus previousStatus)
+    {
+        if (match.Status == previousStatus)
+            return Task.CompletedTask;
+
+        var eventName = match.Status switch
+        {
+            MatchStatus.Started => "MatchStarted",
+            MatchStatus.Canceled => "MatchCanceled",
+            _ => "MatchUpdated"
+        };
+
+        return _realtime.SendToMatchAsync(match.Id, eventName, new { matchId = match.Id });
+    }
 
     private static string GenerateJoinCode() => Guid.NewGuid().ToString("N");
 }

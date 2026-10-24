@@ -19,6 +19,8 @@ public record MatchResponse(
 public record ParticipantResponse(
     int Id,
     int UserId,
+    string Nickname,
+    string? Avatar,
     int? Seat,
     ParticipantType Type
 );

@@ -2,27 +2,39 @@ namespace GameHub.Application.Configuration.Services;
 
 using GameHub.Domain.Enums;
 using GameHub.Domain.Entities;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Configuration.DTOs;
+using GameHub.Application.Configuration.Queries;
 using GameHub.Application.Configuration.Validators;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using GameHub.Application.Common.Extensions;
 
 public class ConfigurationService(AppDbContext context, ConfigurationValueValidatorFactory validatorFactory)
 {
     private readonly AppDbContext _context = context;
     private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
 
-    public async Task<IResult> Index()
+    /// <summary>
+    /// Listado paginado. Orden de aplicación: filtros → búsqueda → orden
+    /// → conteo → paginado → includes → mapeo.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, ConfigurationFilter filter, CancellationToken ct = default)
     {
-        var configurations = await _context.Configurations
+        var query = _context.Configurations
             .AsNoTracking()
-            .Include(c => c.Options)
-            .OrderBy(c => c.Scope)
-            .ThenBy(c => c.Order)
-            .ThenBy(c => c.Name)
-            .ToListAsync();
+            .ApplyFilter(filter)
+            .ApplySearch(page.Search);
 
-        return Results.Ok(configurations.Select(ToResponse));
+        if (!query.TryApplySort(page.Sort, ConfigurationQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered
+            .Include(c => c.Options)
+            .AsSplitQuery()
+            .ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(ToResponse));
     }
 
     public async Task<IResult> Show(int configId)

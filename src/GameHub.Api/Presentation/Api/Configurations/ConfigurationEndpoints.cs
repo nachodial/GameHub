@@ -1,8 +1,12 @@
 namespace GameHub.Presentation.Api.Configurations;
 
-using GameHub.Domain.Enums;
+using System.Threading;
+using Microsoft.AspNetCore.Mvc;
 using GameHub.Presentation.Filters;
+using GameHub.Domain.Enums;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Configuration.DTOs;
+using GameHub.Application.Configuration.Queries;
 using GameHub.Application.Configuration.Services;
 
 public static class ConfigurationEndpoints
@@ -13,7 +17,10 @@ public static class ConfigurationEndpoints
             .WithTags("Configurations")
             .RequireAuthorization(UserRole.Admin.ToString());
 
-        group.MapGet("/", async (ConfigurationService service) => await service.Index());
+        group.MapGet("/", async ([AsParameters] PageRequest page, [AsParameters] ConfigurationFilter filter,
+                ConfigurationService service, CancellationToken ct)
+            => await service.Index(page, filter, ct))
+            .AddEndpointFilter<ValidationFilter<PageRequest>>();
 
         group.MapGet("/{configId:int}", async (int configId, ConfigurationService service) => await service.Show(configId));
 

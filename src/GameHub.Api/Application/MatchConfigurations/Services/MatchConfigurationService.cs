@@ -1,7 +1,10 @@
 namespace GameHub.Application.MatchConfigurations.Services;
 
+using GameHub.Application.Common.Extensions;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Configuration.Validators;
 using GameHub.Application.MatchConfigurations.DTOs;
+using GameHub.Application.MatchConfigurations.Queries;
 using GameHub.Domain.Entities;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -11,15 +14,22 @@ public class MatchConfigurationService(AppDbContext context, ConfigurationValueV
     private readonly AppDbContext _context = context;
     private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
 
-    public async Task<IResult> Index()
+    /// <summary>
+    /// Listado paginado. Orden de aplicación: filtros → orden
+    /// → conteo → paginado → includes → mapeo.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, MatchConfigurationFilter filter, CancellationToken ct = default)
     {
-        var items = await Query()
+        var query = Query()
             .AsNoTracking()
-            .OrderBy(mc => mc.MatchId)
-            .ThenBy(mc => mc.GameConfiguration.Configuration.Order)
-            .ToListAsync();
+            .ApplyFilter(filter);
 
-        return Results.Ok(items.Select(ToResponse));
+        if (!query.TryApplySort(page.Sort, MatchConfigurationQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered.ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(ToResponse));
     }
 
     public async Task<IResult> Show(int id)

@@ -22,5 +22,6 @@ public class ParticipantConfig : IEntityTypeConfiguration<Participant>
 
         builder.HasIndex(p => new { p.MatchId, p.UserId }).IsUnique();
         builder.HasIndex(p => new { p.MatchId, p.Seat }).IsUnique();
+        builder.HasIndex(p => p.UserId); // filtro ParticipantUserId del listado de Matches
     }
 }

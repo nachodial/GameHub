@@ -68,7 +68,11 @@ public class CreateCustomMatchRequestValidator : AbstractValidator<CreateCustomM
     {
         RuleFor(x => x.GameId).GreaterThan(0);
         RuleFor(x => x.Visibility).IsInEnum();
-        RuleFor(x => x.JoinCode).NotEmpty().When(x => x.Visibility == MatchVisibility.Private);
+        // El JoinCode lo genera el backend para cualquier partida custom.
+        RuleFor(x => x.Password).NotEmpty()
+            .When(x => x.Visibility == MatchVisibility.Private)
+            .WithMessage("La contraseña es obligatoria para partidas privadas.");
+        RuleFor(x => x.Password).MaximumLength(100).When(x => x.Password is not null);
         RuleFor(x => x.Seat).GreaterThan(0).When(x => x.Seat.HasValue);
         RuleFor(x => x.Configurations).Must(HasUniqueConfigurations).WithMessage("No puede haber configuraciones repetidas.");
         RuleForEach(x => x.Configurations).SetValidator(new MatchConfigurationRequestValidator());

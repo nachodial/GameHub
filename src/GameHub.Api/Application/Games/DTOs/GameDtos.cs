@@ -25,7 +25,19 @@ public record GameConfigurationResponse(
     int Id,
     int ConfigId,
     string Name,
-    string DisplayName
+    string DisplayName,
+    string? Description,
+    bool Required,
+    string? DefaultValue,
+    ConfigurationDataType DataType,
+    IReadOnlyCollection<ConfigurationOptionResponse> Options
+);
+
+public record ConfigurationOptionResponse(
+    int Id,
+    string Name,
+    string DisplayName,
+    string? Description
 );
 
 public record CreateGameRequest(

@@ -28,6 +28,12 @@ public class MatchConfig : IEntityTypeConfiguration<Match>
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired(false);
 
+        // Índices para el listado paginado (filtros + sort de MatchQuery.Sort).
+        builder.HasIndex(m => m.CreatedAt);
+        builder.HasIndex(m => m.Status);
+        builder.HasIndex(m => m.EndedAt);
+        builder.HasIndex(m => m.Visibility);
+
         builder.HasMany(m => m.Participants)
             .WithOne(p => p.Match)
             .HasForeignKey(p => p.MatchId)

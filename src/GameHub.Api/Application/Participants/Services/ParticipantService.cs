@@ -1,6 +1,9 @@
 namespace GameHub.Application.Participants.Services;
 
+using GameHub.Application.Common.Extensions;
+using GameHub.Application.Common.Models;
 using GameHub.Application.Participants.DTOs;
+using GameHub.Application.Participants.Queries;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
@@ -10,15 +13,22 @@ public class ParticipantService(AppDbContext context)
 {
     private readonly AppDbContext _context = context;
 
-    public async Task<IResult> Index()
+    /// <summary>
+    /// Listado paginado. Orden de aplicación: filtros → orden
+    /// → conteo → paginado → includes → mapeo.
+    /// </summary>
+    public async Task<IResult> Index(PageRequest page, ParticipantFilter filter, CancellationToken ct = default)
     {
-        var participants = await Query()
+        var query = Query()
             .AsNoTracking()
-            .OrderBy(p => p.MatchId)
-            .ThenBy(p => p.Seat)
-            .ToListAsync();
+            .ApplyFilter(filter);
 
-        return Results.Ok(participants.Select(ToResponse));
+        if (!query.TryApplySort(page.Sort, ParticipantQuery.Sort, out var ordered, out var error))
+            return Results.BadRequest(new { error });
+
+        var result = await ordered.ToPagedAsync(page.Page, page.PageSize, ct);
+
+        return Results.Ok(result.Map(ToResponse));
     }
 
     public async Task<IResult> Show(int id)
