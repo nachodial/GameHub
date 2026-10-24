@@ -1,4 +1,5 @@
 using System;
+using System.Reflection.PortableExecutable;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,7 +25,7 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
         var userId = principal.GetUserId();
         var match = await _context.Matches
             .WithDetails()
-            .Include(m => m.Game)
+            .WithGame()
             .FirstOrDefaultAsync(m => m.Id == matchId);
 
         if (!CanJoinMatch(match, userId, request, out IResult failResult))
@@ -62,7 +63,7 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
         // Buscamos la partida directamente por el JoinCode del link
         var match = await _context.Matches
             .WithDetails()
-            .Include(m => m.Game)
+            .WithGame()
             .FirstOrDefaultAsync(m => m.JoinCode == joinCode);
 
         if (match is null)
@@ -148,11 +149,21 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
 
         // TODO: validar el asiento de forma atómica al persistir para evitar carreras entre joins.
         int? seat = request.Type == ParticipantType.Player ? request.Seat ?? NextAvailableSeat(match) : null;
-        if (seat.HasValue && match.Participants.Any(p => p.Seat == seat.Value))
+        if (seat.HasValue)
         {
-            failResult = Results.Conflict(new { error = "El seat ya está ocupado." });
-            return false;
+            if (seat < 0 || (match.Game.MaxPlayers != null && seat > match.Game.MaxPlayers))
+            {
+                failResult = Results.Conflict(new { error = "Asiento fuera de los limites." });
+                return false;
+            }
+
+            if (match.Participants.Any(p => p.Seat == seat.Value))
+            {
+                failResult = Results.Conflict(new { error = "El seat ya está ocupado." });
+                return false;
+            }
         }
+
 
         if (request.Type == ParticipantType.Player && match.Game.MaxPlayers.HasValue)
         {

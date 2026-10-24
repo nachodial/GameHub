@@ -39,6 +39,7 @@ public class MatchService(
         IQueryable<Match> query = _context.Matches.AsNoTracking();
 
         query = query.ApplyFilter(filter);
+        query = query.ApplySearch(page.Search);
 
         if (!query.TryApplySort(page.Sort, MatchQuery.Sort, out var ordered, out var error))
             return Results.BadRequest(new { error });
