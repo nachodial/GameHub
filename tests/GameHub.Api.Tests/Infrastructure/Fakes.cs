@@ -1,0 +1,93 @@
+namespace GameHub.Tests.Infrastructure;
+
+using System.Text.Json;
+using GameHub.Application.GameEngines;
+using GameHub.Application.Matches.Services;
+using GameHub.Domain.Entities;
+
+/// <summary>
+/// IMatchBroadcaster falso: registra las llamadas para que los tests del pipeline
+/// verifiquen qué se emitió y a quién.
+/// </summary>
+public sealed class FakeMatchBroadcaster : IMatchBroadcaster
+{
+    public List<Match> StateBroadcasts { get; } = [];
+    public List<Match> EndedBroadcasts { get; } = [];
+    public List<(string ConnectionId, string Code, string Message)> Rejections { get; } = [];
+    public List<(Match Match, string ConnectionId)> Snapshots { get; } = [];
+
+    public Task BroadcastStateAsync(Match match, CancellationToken ct)
+    {
+        StateBroadcasts.Add(match);
+        return Task.CompletedTask;
+    }
+
+    public Task BroadcastEndedAsync(Match match, CancellationToken ct)
+    {
+        EndedBroadcasts.Add(match);
+        return Task.CompletedTask;
+    }
+
+    public Task RejectAsync(string connectionId, string code, string message, CancellationToken ct)
+    {
+        Rejections.Add((connectionId, code, message));
+        return Task.CompletedTask;
+    }
+
+    public Task SendSnapshotToConnectionAsync(Match match, string connectionId, CancellationToken ct)
+    {
+        Snapshots.Add((match, connectionId));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// IInternalGame falso configurable, para probar la mecánica del pipeline sin Connect Four.
+/// </summary>
+public sealed class FakeInternalGame : IInternalGame
+{
+    private readonly Func<GameActionContext, CancellationToken, Task<GameActionOutcome>>? _handler;
+    private JsonException? _jsonException;
+    private Exception? _genericError;
+
+    public bool Initialized { get; private set; }
+    public GameActionContext? LastAction { get; private set; }
+
+    public FakeInternalGame(Func<GameActionContext, CancellationToken, Task<GameActionOutcome>>? handler = null)
+        => _handler = handler;
+
+    public FakeInternalGame Rejecting(string code, string message)
+        => new((_, _) => Task.FromResult<GameActionOutcome>(new GameActionOutcome.Rejected(code, message)));
+
+    public FakeInternalGame ThrowingJson()
+    {
+        var game = new FakeInternalGame();
+        game._jsonException = new JsonException("payload roto");
+        return game;
+    }
+
+    public FakeInternalGame ThrowingGeneric()
+    {
+        var game = new FakeInternalGame();
+        game._genericError = new InvalidOperationException("boom");
+        return game;
+    }
+
+    public Task InitializeAsync(Match match, CancellationToken ct)
+    {
+        Initialized = true;
+        return Task.CompletedTask;
+    }
+
+    public Task<GameActionOutcome> HandleActionAsync(GameActionContext ctx, CancellationToken ct)
+    {
+        LastAction = ctx;
+        if (_jsonException is not null) return Task.FromException<GameActionOutcome>(_jsonException);
+        if (_genericError is not null) return Task.FromException<GameActionOutcome>(_genericError);
+        if (_handler is not null) return _handler(ctx, ct);
+        return Task.FromResult<GameActionOutcome>(new GameActionOutcome.Applied(null));
+    }
+
+    public Task<GameSnapshot?> GetSnapshotAsync(Match match, CancellationToken ct)
+        => Task.FromResult<GameSnapshot?>(new GameSnapshot(new { matchId = match.Id }, [1, 2]));
+}
