@@ -1,5 +1,3 @@
-using System;
-using System.Reflection.PortableExecutable;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,10 +13,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GameHub.Application.Matches.Services;
 
-public class MatchParticipationService(AppDbContext context, IRealtimeNotifier realtime)
+public class MatchParticipationService(
+    AppDbContext context,
+    IRealtimeNotifier realtime,
+    IMatchGroupManager matchGroupManager
+)
 {
     private readonly AppDbContext _context = context;
     private readonly IRealtimeNotifier _realtime = realtime;
+    private readonly IMatchGroupManager _matchGroupManager = matchGroupManager;
 
     public async Task<IResult> Join(int matchId, JoinMatchRequest request, ClaimsPrincipal principal)
     {
@@ -28,34 +31,36 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
             .WithGame()
             .FirstOrDefaultAsync(m => m.Id == matchId);
 
-        if (!CanJoinMatch(match, userId, request, out IResult failResult))
+        var seat = ResolveSeat(match, request);
+        if (!CanJoinMatch(match, userId, request, seat, out IResult failResult))
             return failResult;
 
         if (match!.Visibility == MatchVisibility.Private && !PasswordMatches(match, request))
         {
-            return Results.Unauthorized();
+            return Results.Forbid();
         }
 
         var user = await _context.HubUsers.FindAsync(userId);
         if (user is null)
             return Results.Unauthorized();
 
-        //ya se sabe que no es null por CanJoinMatch
-        match!.Participants.Add(new Participant
+        match.Participants.Add(new Participant
         {
             UserId = userId,
             User = user,
-            Seat = request.Seat,
+            Seat = seat,
             Type = request.Type
         });
 
-        await _context.SaveChangesAsync();
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            return Results.Conflict(new { error = "El asiento o la partida cambió. Reintentá." });
+        }
         await NotifyUpdatedAsync(match);
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
-    //TODO: Recordar implementar en el front -> el link del front debe permitir iniciar sesión o iniciar como anónimo en el mismo flujo
-    //De esa forma el usuario que creó la partida puede compartirlo por cualquier medio y a usuarios sin cuenta
     public async Task<IResult> JoinByCode(string joinCode, JoinMatchRequest request, ClaimsPrincipal principal)
     {
         var userId = principal.GetUserId();
@@ -73,7 +78,9 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
         if (match.Participants.Any(p => p.UserId == userId))
             return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
 
-        if (!CanJoinMatch(match, userId, request, out IResult failResult))
+
+        var seat = ResolveSeat(match, request);
+        if (!CanJoinMatch(match, userId, request, seat, out IResult failResult))
             return failResult;
 
         var user = await _context.HubUsers.FindAsync(userId);
@@ -84,11 +91,15 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
         {
             UserId = userId,
             User = user,
-            Seat = request.Seat,
+            Seat = seat,
             Type = request.Type
         });
 
-        await _context.SaveChangesAsync();
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            return Results.Conflict(new { error = "El asiento o la partida cambió. Reintentá." });
+        }
         await NotifyUpdatedAsync(match);
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
@@ -108,10 +119,22 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
             return Results.NotFound();
 
         if (match.OwnerId == participant.Id)
-            match.OwnerId = null;
+        {
+            var nextParticipantInLine = match.Participants.FirstOrDefault(p => p.Id != participant.Id && p.Type == ParticipantType.Player);
+            if (nextParticipantInLine != null)
+                match.OwnerId = nextParticipantInLine.Id;
+            else
+            {
+                match.OwnerId = null;
+                match.Status = MatchStatus.Canceled;
+            }
+        }
 
         _context.Participants.Remove(participant);
         await _context.SaveChangesAsync();
+
+        await _matchGroupManager.RemoveUserFromMatchAsync(userId, matchId);
+
         await NotifyUpdatedAsync(match);
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
     }
@@ -119,7 +142,7 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
     private Task NotifyUpdatedAsync(Match match)
         => _realtime.SendToMatchAsync(match.Id, "MatchUpdated", new { matchId = match.Id });
 
-    private bool CanJoinMatch(Match? match, int userId, JoinMatchRequest request, out IResult failResult)
+    private bool CanJoinMatch(Match? match, int userId, JoinMatchRequest request, int? seat, out IResult failResult)
     {
         failResult = Results.Empty;
 
@@ -147,19 +170,18 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
             return false;
         }
 
-        // TODO: validar el asiento de forma atómica al persistir para evitar carreras entre joins.
-        int? seat = request.Type == ParticipantType.Player ? request.Seat ?? NextAvailableSeat(match) : null;
+        // los indices de la BD protegen de que dos usuarios intenten entrar al mismo seat.
         if (seat.HasValue)
         {
-            if (seat < 0 || (match.Game.MaxPlayers != null && seat > match.Game.MaxPlayers))
-            {
-                failResult = Results.Conflict(new { error = "Asiento fuera de los limites." });
-                return false;
-            }
-
             if (match.Participants.Any(p => p.Seat == seat.Value))
             {
                 failResult = Results.Conflict(new { error = "El seat ya está ocupado." });
+                return false;
+            }
+
+            if (seat < 1 || (match.Game.MaxPlayers != null && seat > match.Game.MaxPlayers))
+            {
+                failResult = Results.Conflict(new { error = "Asiento fuera de los limites." });
                 return false;
             }
         }
@@ -197,6 +219,8 @@ public class MatchParticipationService(AppDbContext context, IRealtimeNotifier r
 
         return seat;
     }
+
+    private static int? ResolveSeat(Match match, JoinMatchRequest request) => request.Type == ParticipantType.Player ? request.Seat ?? NextAvailableSeat(match) : null;
 
     private static string Hash(string value)
         => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

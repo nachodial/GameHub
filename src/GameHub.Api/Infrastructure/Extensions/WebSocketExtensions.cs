@@ -16,6 +16,8 @@ public static class WebSocketExtensions
 
         services.AddSingleton<IUserIdProvider, GameHubUserIdProvider>();
         services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
+        services.AddSingleton<IMatchGroupManager, SignalRMatchGroupManager>();
+        services.AddSingleton<UserConnectionRegistry>();
         services.AddSingleton<ConnectedUsersPresence>();
 
         return services;

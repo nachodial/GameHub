@@ -4,6 +4,10 @@ namespace GameHub.Infrastructure.RealTime;
 using GameHub.Presentation.RealTime;
 using Microsoft.AspNetCore.SignalR;
 
+/// <summary>
+/// Contador de usuarios conectados a la app
+/// </summary>
+/// <param name="hubContext"></param>
 public sealed class ConnectedUsersPresence(
     IHubContext<RealtimeHub> hubContext)
 {

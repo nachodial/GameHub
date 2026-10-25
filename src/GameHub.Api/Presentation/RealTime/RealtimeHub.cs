@@ -11,9 +11,14 @@ namespace GameHub.Presentation.RealTime;
 /// Notificaciones generales, matchmaking y eventos personales
 /// </summary>
 [Authorize]
-public class RealtimeHub(ConnectedUsersPresence presence, AppDbContext context) : Hub
+public class RealtimeHub(
+    ConnectedUsersPresence presence,
+    UserConnectionRegistry registry,
+    AppDbContext context
+) : Hub
 {
     private readonly ConnectedUsersPresence _presence = presence;
+    private readonly UserConnectionRegistry _registry = registry;
     private readonly AppDbContext _context = context;
 
     /// <summary>
@@ -64,6 +69,8 @@ public class RealtimeHub(ConnectedUsersPresence presence, AppDbContext context) 
             Context.ConnectionId,
             Context.ConnectionAborted);
 
+        _registry.Add(userId, Context.ConnectionId);
+
         await base.OnConnectedAsync();
     }
 
@@ -78,6 +85,8 @@ public class RealtimeHub(ConnectedUsersPresence presence, AppDbContext context) 
             await _presence.UserDisconnectedAsync(
                 userId,
                 Context.ConnectionId);
+
+            _registry.Remove(userId, Context.ConnectionId);
         }
 
         await base.OnDisconnectedAsync(exception);
