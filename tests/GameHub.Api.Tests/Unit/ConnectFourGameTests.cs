@@ -32,8 +32,13 @@ public class ConnectFourGameTests : IAsyncLifetime
         await using var setup = _db.NewContext();
         _gameEntity = new Game
         {
-            Name = "c4", DisplayName = "c4", Slug = "c4", GameModule = "connect-four",
-            MinPlayers = 2, MaxPlayers = 2, HostingMode = GameHostingMode.InProcess
+            Name = "c4",
+            DisplayName = "c4",
+            Slug = "c4",
+            GameModule = "connect-four",
+            MinPlayers = 2,
+            MaxPlayers = 2,
+            HostingMode = GameHostingMode.InProcess
         };
         setup.Games.Add(_gameEntity);
         await setup.SaveChangesAsync();
@@ -67,7 +72,7 @@ public class ConnectFourGameTests : IAsyncLifetime
         setup.Matches.Add(match);
 
         var game = new ConnectFourGame(setup); // mismo contexto: la instancia se guarda con el status
-        await game.InitializeAsync(match, default);        match.Status = MatchStatus.Started;
+        await game.InitializeAsync(match, default); match.Status = MatchStatus.Started;
         match.Revision = 1;
         await setup.SaveChangesAsync(); // instancia + status en la misma transacción
         setup.ChangeTracker.Clear();

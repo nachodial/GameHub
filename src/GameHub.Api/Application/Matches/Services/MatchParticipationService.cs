@@ -16,12 +16,14 @@ namespace GameHub.Application.Matches.Services;
 public class MatchParticipationService(
     AppDbContext context,
     IRealtimeNotifier realtime,
-    IMatchGroupManager matchGroupManager
+    IMatchGroupManager matchGroupManager,
+    MatchLifecycleService lifecycle
 )
 {
     private readonly AppDbContext _context = context;
     private readonly IRealtimeNotifier _realtime = realtime;
     private readonly IMatchGroupManager _matchGroupManager = matchGroupManager;
+    private readonly MatchLifecycleService _lifecycle = lifecycle;
 
     public async Task<IResult> Join(int matchId, JoinMatchRequest request, ClaimsPrincipal principal)
     {
@@ -104,12 +106,17 @@ public class MatchParticipationService(
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
     }
 
-    public async Task<IResult> Leave(int matchId, ClaimsPrincipal principal)
+    /// <summary>
+    /// Dejar una partida según su estado:
+    /// - `Pending`: se quita al participante; si era dueño, se reasigna o cancela.
+    /// - `Started`: es abandono — el participante se conserva y la partida termina con `Abandoned`.
+    /// </summary>
+    public async Task<IResult> Leave(int matchId, ClaimsPrincipal principal, CancellationToken ct = default)
     {
         var userId = principal.GetUserId();
         var match = await _context.Matches
             .WithDetails()
-            .FirstOrDefaultAsync(m => m.Id == matchId);
+            .FirstOrDefaultAsync(m => m.Id == matchId, ct);
 
         if (match is null)
             return Results.NotFound();
@@ -118,6 +125,52 @@ public class MatchParticipationService(
         if (participant is null)
             return Results.NotFound();
 
+        if (match.Status is MatchStatus.Finished or MatchStatus.Canceled)
+            return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
+
+        if (match.Status == MatchStatus.Started)
+            return await LeaveStartedMatchAsync(matchId, userId, ct);
+
+        return await LeavePendingMatchAsync(match, participant, userId, ct);
+    }
+
+    /// <summary>Abandono: el participante se conserva y la partida se termina.</summary>
+    private async Task<IResult> LeaveStartedMatchAsync(int matchId, int userId, CancellationToken ct)
+    {
+        // En Started no se borra al participante ni se tocan asientos: la partida se
+        // cierra con los que quedan. Si el rival movió concurrentemente y perdimos el
+        // optimismo, recargamos entidades frescas y reintentamos una vez antes del 409.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var match = await _context.Matches
+                .WithDetails()
+                .WithGame()
+                .FirstOrDefaultAsync(m => m.Id == matchId, ct);
+
+            if (match is null)
+                return Results.NotFound();
+
+            var participant = match.Participants.FirstOrDefault(p => p.UserId == userId);
+            if (participant is null)
+                return Results.NotFound();
+
+            // Terminó entre medias (otro jugador ganó o abandonó primero): no-op con 200.
+            if (match.Status != MatchStatus.Started)
+                return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
+
+            if (await _lifecycle.ForfeitAsync(match, participant, ct))
+            {
+                await NotifyUpdatedAsync(match);
+                return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
+            }
+        }
+
+        return Results.Conflict(new { error = "La partida cambió mientras abandonabas. Reintentá." });
+    }
+
+    /// <summary>Comportamiento vigente para lobbies pendientes (borrar, reasignar dueño o cancelar).</summary>
+    private async Task<IResult> LeavePendingMatchAsync(Match match, Participant participant, int userId, CancellationToken ct)
+    {
         if (match.OwnerId == participant.Id)
         {
             var nextParticipantInLine = match.Participants.FirstOrDefault(p => p.Id != participant.Id && p.Type == ParticipantType.Player);
@@ -131,10 +184,9 @@ public class MatchParticipationService(
         }
 
         _context.Participants.Remove(participant);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(ct);
 
-        await _matchGroupManager.RemoveUserFromMatchAsync(userId, matchId);
-
+        await _matchGroupManager.RemoveUserFromMatchAsync(userId, match.Id);
         await NotifyUpdatedAsync(match);
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: false));
     }

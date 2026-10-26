@@ -19,11 +19,13 @@ using Microsoft.EntityFrameworkCore;
 public class MatchService(
     AppDbContext context,
     ConfigurationValueValidatorFactory validatorFactory,
-    IRealtimeNotifier realtime)
+    IRealtimeNotifier realtime,
+    MatchLifecycleService lifecycle)
 {
     private readonly AppDbContext _context = context;
     private readonly ConfigurationValueValidatorFactory _validatorFactory = validatorFactory;
     private readonly IRealtimeNotifier _realtime = realtime;
+    private readonly MatchLifecycleService _lifecycle = lifecycle;
 
     /// <summary>
     /// Listado paginado. Orden de aplicación: filtros → orden → conteo → paginado
@@ -46,6 +48,7 @@ public class MatchService(
 
         var result = await ordered
             .WithDetails()
+            .WithGame()
             .AsSplitQuery()
             .ToPagedAsync(page.Page, page.PageSize, ct);
 
@@ -58,6 +61,7 @@ public class MatchService(
         var userId = principal.GetUserId();
         var match = await _context.Matches
             .WithDetails()
+            .WithGame()
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == matchId);
 
@@ -87,7 +91,7 @@ public class MatchService(
         var match = new Match
         {
             GameId = request.GameId,
-            Status = request.Status,
+            Status = MatchStatus.Pending,
             Visibility = request.Visibility,
             JoinCode = null,
             PasswordHash = request.Password is null ? null : Hash(request.Password),
@@ -156,6 +160,7 @@ public class MatchService(
     {
         var match = await _context.Matches
             .WithDetails()
+            .WithGame()
             .FirstOrDefaultAsync(m => m.Id == matchId);
 
         var (validationError, participants, configurations) = await ValidateReplaceRequestAsync(match, request);
@@ -164,6 +169,11 @@ public class MatchService(
 
         var previousStatus = match!.Status;
         UpdateMatchProperties(match, request, participants!, configurations!);
+
+        var startError = await PrepareStartIfTransitionAsync(match, previousStatus);
+        if (startError is not null)
+            return startError;
+
         await _context.SaveChangesAsync();
         await NotifyStatusChangeAsync(match, previousStatus);
 
@@ -175,6 +185,7 @@ public class MatchService(
     {
         var match = await _context.Matches
             .WithDetails()
+            .WithGame()
             .FirstOrDefaultAsync(m => m.Id == matchId);
 
         if (match is null)
@@ -184,10 +195,12 @@ public class MatchService(
 
         if (request.GameId.HasValue)
         {
-            if (!await _context.Games.AnyAsync(g => g.Id == request.GameId.Value))
+            var game = await _context.Games.FindAsync(request.GameId.Value);
+            if (game is null)
                 return Results.BadRequest(new { error = "El juego no existe." });
 
             match.GameId = request.GameId.Value;
+            match.Game = game; // PrepareStartAsync usa la navegación, no el GameId nuevo
         }
 
         if (request.Status.HasValue) match.Status = request.Status.Value;
@@ -210,9 +223,36 @@ public class MatchService(
             match.OwnerId = owner.Id;
         }
 
+        var startError = await PrepareStartIfTransitionAsync(match, previousStatus);
+        if (startError is not null)
+            return startError;
+
         await _context.SaveChangesAsync();
         await NotifyStatusChangeAsync(match, previousStatus);
         return Results.Ok(MatchMapper.ToResponse(match, includeJoinCode: true));
+    }
+
+    /// <summary>
+    /// El cambio a <c>Started</c> es el disparador del estado del juego: prepara la
+    /// instancia y asientos en la misma transacción del guardado (PrepareStart no
+    /// persiste). Si la partida no puede iniciarse, no se guarda nada.
+    /// </summary>
+    private async Task<IResult?> PrepareStartIfTransitionAsync(Match match, MatchStatus previousStatus)
+    {
+        if (previousStatus == MatchStatus.Started || match.Status != MatchStatus.Started)
+            return null;
+
+        // La navegación puede quedar señalando al juego anterior (cambio de GameId).
+        if (match.Game is null || match.Game.Id != match.GameId)
+        {
+            var game = await _context.Games.FindAsync(match.GameId);
+            if (game is null)
+                return Results.BadRequest(new { error = "El juego no existe." });
+
+            match.Game = game;
+        }
+
+        return await _lifecycle.PrepareStartAsync(match);
     }
 
     public async Task<IResult> Delete(int matchId)

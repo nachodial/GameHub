@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<GameConfigurationService>();
         services.AddScoped<MatchService>();
         services.AddScoped<MatchParticipationService>();
+        services.AddScoped<MatchLifecycleService>();
         services.AddScoped<MatchConfigurationService>();
         services.AddScoped<ParticipantService>();
         services.AddScoped<UserService>();

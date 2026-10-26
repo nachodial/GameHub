@@ -83,3 +83,6 @@ app.MapEndpoints();
 app.MapSocketEndpoints();
 app.MapGet("/health", () => Results.Ok("healthy")).AllowAnonymous();
 app.Run();
+
+// Para WebApplicationFactory<Program> en tests de integración.
+public partial class Program { }

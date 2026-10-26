@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Realtime.Contracts;
+using GameHub.Application.Realtime.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;

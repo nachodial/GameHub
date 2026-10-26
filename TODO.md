@@ -13,3 +13,5 @@
 - [ ] definir cómo pasa una partida de `Pending` a `Started` (hoy sólo un admin puede hacerlo por `PATCH /api/matches/{id}`) y quién puede iniciarla.
 - [ ] Obligar que una partida privada tenga contraseña
 - [ ] Agregar ratelimiting a los joins de matches
+
+- ForfeitAsync() no sirve, actualmente en una partida por equipos de 2 vs 2, si un jugador abandona pone como que los otros TRES jugadores ganaron. el flujo actual solo serviría en 1vs1.

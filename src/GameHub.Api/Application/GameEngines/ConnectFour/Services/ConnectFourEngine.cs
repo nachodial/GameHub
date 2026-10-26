@@ -1,20 +1,24 @@
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Domain.Entities.Games;
 using GameHub.Domain.Enums.Games;
+using GameHub.Application.Realtime.Contracts;
 
 public static class ConnectFourEngine
 {
+    public const int Columns = 7;
+    public const int Rows = 6;
+
     public static ConnectFourInstance InitEmptyGame(PlayerColor? startingColor = null)
     {
         return new ConnectFourInstance
         {
             BoardState = [
-                new int[7],
-                new int[7],
-                new int[7],
-                new int[7],
-                new int[7],
-                new int[7],
+                new int[Columns],
+                new int[Columns],
+                new int[Columns],
+                new int[Columns],
+                new int[Columns],
+                new int[Columns],
             ],
             Turn = startingColor ?? PlayerColor.Red
         };
@@ -41,15 +45,16 @@ public static class ConnectFourEngine
     {
         if (state.Winner != null)
         {
-            return ConnectFourMoveResult.Fail($"La partida ya está terminada. Fue ganada por {state.Winner}");
+            return ConnectFourMoveResult.Fail(RejectionCodes.MatchNotInProgress, $"La partida ya está terminada. Fue ganada por {state.Winner}");
         }
 
         if (state.Turn != color)
-            return ConnectFourMoveResult.Fail($"No es el turno de {color}.");
+            return ConnectFourMoveResult.Fail(ConnectFourCodes.NotYourTurn, $"No es el turno de {color}.");
 
-        if (column >= state.BoardState[0].Length)
-            return ConnectFourMoveResult.Fail("La columna seleccionada se sale del tablero");
+        if (column < 0 || column >= Columns)
+            return ConnectFourMoveResult.Fail(ConnectFourCodes.InvalidColumn, "La columna seleccionada se sale del tablero");
 
+        // Fila 0 = fila superior: buscamos la celda libre con el mayor índice (fondo del tablero).
         int? freeRow = null;
         for (int row = 0; row < state.BoardState.Length; row++)
         {
@@ -61,15 +66,25 @@ public static class ConnectFourEngine
 
         if (freeRow == null)
         {
-            return ConnectFourMoveResult.Fail("La columna seleccionada no tiene espacio libre");
+            return ConnectFourMoveResult.Fail(ConnectFourCodes.ColumnFull, "La columna seleccionada no tiene espacio libre");
         }
 
-        state.BoardState[(int)freeRow][column] = (int)color;
+        // copia el tablero y reasigna la referencia para evitar configurar un comparador de json manual
+        var board = state.BoardState.Select(row => (int[])row.Clone()).ToArray();
+        board[(int)freeRow][column] = (int)color;
+        state.BoardState = board;
 
-        if (CheckVictory(state.BoardState, (int)freeRow, column, color))
+        // Victoria primero: si la última ficha gana y llena el tablero a la vez, es victoria.
+        if (CheckVictory(board, (int)freeRow, column, color))
         {
             state.Winner = color;
             return ConnectFourMoveResult.Ok(true, color);
+        }
+
+        // Empate: tablero lleno sin ganador (ninguna celda de la fila superior está vacía).
+        if (BoardIsFull(state))
+        {
+            return ConnectFourMoveResult.Ok(true, null);
         }
 
         //mover turno
@@ -84,6 +99,10 @@ public static class ConnectFourEngine
         (1, 1),   // diagonal \
         (1, -1),  // diagonal /
     ];
+
+    /// <summary>Empate sin ganador: el tablero quedó lleno.</summary>
+    public static bool BoardIsFull(ConnectFourInstance state)
+        => state.BoardState.Length > 0 && state.BoardState[0].All(cell => cell != 0);
 
     public static bool CheckVictory(int[][] board, int row, int col, PlayerColor color)
     {
