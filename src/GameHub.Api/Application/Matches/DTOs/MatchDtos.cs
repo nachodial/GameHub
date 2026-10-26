@@ -5,6 +5,7 @@ using GameHub.Domain.Enums;
 public record MatchResponse(
     int Id,
     int GameId,
+    string GameModule,
     int? OwnerId,
     bool IsCustomMatch,
     MatchStatus Status,

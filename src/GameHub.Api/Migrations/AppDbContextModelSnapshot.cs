@@ -345,6 +345,9 @@ namespace GameHub.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("EndReason")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -360,6 +363,10 @@ namespace GameHub.Api.Migrations
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -367,6 +374,10 @@ namespace GameHub.Api.Migrations
                     b.Property<string>("Visibility")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<int[]>("WinnerSeats")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
 
                     b.HasKey("Id");
 

@@ -11,17 +11,14 @@ public class MatchConfig : IEntityTypeConfiguration<Match>
         builder.Property(m => m.Status).HasConversion<string>();
         builder.Property(m => m.Visibility).HasConversion<string>();
 
+        builder.Property(m => m.Revision).IsConcurrencyToken();
+
         builder.HasOne(m => m.Game)
             .WithMany(g => g.Matches)
             .HasForeignKey(m => m.GameId)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Ciclo de FKs: Match.OwnerId -> Participant, y Participant.MatchId -> Match.
-        // Para crear una Match con Owner necesitás: 1) insertar Match sin owner, 2) insertar el
-        // Participant con el MatchId ya generado, 3) recién ahí setear Match.OwnerId — no se puede
-        // insertar todo en un solo grafo sin ese orden. Restrict evita que EF intente una cascada
-        // circular al borrar, pero probá explícitamente el flujo de borrado de una Match con Owner
-        // seteado antes de asumir que anda: los ciclos de FK son una fuente clásica de sorpresas.
         builder.HasOne(m => m.Owner)
             .WithMany()
             .HasForeignKey(m => m.OwnerId)

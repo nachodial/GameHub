@@ -15,6 +15,7 @@ public class MatchMapper
         return new MatchResponse(
             match.Id,
             match.GameId,
+            match.Game?.GameModule ?? string.Empty,
             match.OwnerId,
             match.IsCustomMatch,
             match.Status,

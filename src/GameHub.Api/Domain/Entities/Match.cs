@@ -19,4 +19,17 @@ public class Match
     public ICollection<MatchConfiguration> Configurations = [];
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? EndedAt { get; set; }
+
+    /// <summary>
+    /// Token de concurrencia y versión del estado expuesta por SignalR. Cada cambio de estado emitible la incrementa en 1.
+    /// </summary>
+    public int Revision { get; set; }
+
+    /// <summary>Solo con <see cref="MatchStatus.Finished"/>: por qué terminó.</summary>
+    public MatchEndReason? EndReason { get; set; }
+
+    /// <summary>
+    /// Asientos ganadores (vacío en empate, abandono unilateral o timeout sin definición).
+    /// </summary>
+    public int[] WinnerSeats { get; set; } = [];
 }
