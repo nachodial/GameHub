@@ -1,0 +1,13 @@
+.git
+**/.env
+**/.env.*
+**/bin
+**/obj
+**/logs
+**/*.pfx
+**/*.key
+**/secrets.json
+**/appsettings.Development.json
+**/appsettings.Production.json
+docker-compose*.yml
+**/sixlabors.lic

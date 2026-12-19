@@ -26,7 +26,8 @@ Api → Application → Domain
 ```
 GameHub/
 ├── GameHub.slnx
-├── docker-compose.yml
+├── docker-compose.development.yml
+├── docker-compose.production.yml
 ├── src/
 │   └── GameHub.Api/
 │       ├── Api/
@@ -101,20 +102,41 @@ Api/
      └── CoursesHandlers.cs (opcional)
 ```
 
-## Levantar para desarrollo
+## Configuración por entorno
 
-Solo levantar postgres y redis en Docker
+Cada instalación usa un único `docker-compose.yml` privado. Copiá las plantillas del entorno correspondiente una vez, desde la raíz del proyecto. Git ignora las copias con credenciales. El contexto de construcción de Docker también las excluye.
+
+Completá `POSTGRES_PASSWORD` en Compose y la misma contraseña en `ConnectionStrings:Postgres` del JSON privado. Un volumen ya inicializado conserva la contraseña anterior. Configurá una clave aleatoria de al menos 32 bytes en `Jwt:Key`, distinta para cada entorno.
+
+### Desarrollo
+
+```bash
+cp -n docker-compose.development.yml docker-compose.yml
+cp -n src/GameHub.Api/appsettings.Development.example.json src/GameHub.Api/appsettings.Development.json
+```
+
+La API local y EF CLI leen automáticamente la configuración de desarrollo. Usá PostgreSQL en localhost:5432 con base GameHub y usuario postgres. Redis escucha en 127.0.0.1:6379.
 
 ```bash
 docker compose up postgres redis -d
-```
-
-correr la api localmente con hot reload
-
-```bash
-cd src/MyApp.Api
+cd src/GameHub.Api
 dotnet watch run
 ```
+
+### Producción
+
+```bash
+cp -n docker-compose.production.yml docker-compose.yml
+cp -n src/GameHub.Api/appsettings.Production.example.json src/GameHub.Api/appsettings.Production.json
+```
+
+Completá las credenciales y los orígenes del frontend en `Cors:AllowedOrigins`. Conservá los hosts internos `postgres` y `redis`. Para compilar en Release, colocá la licencia válida de ImageSharp en `sixlabors.lic` en la raíz. Compose la entrega a la compilación como secreto de BuildKit. El JSON de producción se monta en modo de solo lectura al ejecutar la API.
+
+```bash
+docker compose up
+```
+
+Solo la API publica un puerto (8080). El arranque aplica migraciones sin cargar datos de demostración. Para reconstruir la imagen tras cambios de código usá `docker compose up --build`.
 
 ## Stack
 

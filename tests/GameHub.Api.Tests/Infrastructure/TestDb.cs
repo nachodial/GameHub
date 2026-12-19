@@ -12,7 +12,7 @@ public sealed class TestDb : IAsyncDisposable
 {
     private readonly string _serverConnectionString = TestDatabase.Server;
     private NpgsqlDataSource? _dataSource;
-    private const string Server = "Host=localhost;Port=5432;Username=postgres;Password=postgres";
+    private static string Server => TestDatabase.Server;
 
     public string ConnectionString { get; private init; } = "";
 

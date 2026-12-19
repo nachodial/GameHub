@@ -1,0 +1,56 @@
+name: gamehub-production
+services:
+  api:
+    build:
+      context: .
+      dockerfile: src/GameHub.Api/Dockerfile
+      secrets:
+        - sixlabors
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    ports:
+      - "8080:8080"
+    volumes:
+      - type: bind
+        source: ./src/GameHub.Api/appsettings.Production.json
+        target: /app/appsettings.Production.json
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: GameHub
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ''
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
+
+secrets:
+  sixlabors:
+    file: ./sixlabors.lic

@@ -8,7 +8,20 @@ using Npgsql;
 /// </summary>
 public static class TestDatabase
 {
-    public const string Server = "Host=localhost;Port=5432;Username=postgres;Password=postgres";
+    public static string Server
+    {
+        get
+        {
+            var password = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+            if (string.IsNullOrWhiteSpace(password))
+                throw new InvalidOperationException("Configurá POSTGRES_PASSWORD para las pruebas de PostgreSQL local.");
+
+            return new NpgsqlConnectionStringBuilder
+            {
+                Host = "localhost", Port = 5432, Username = "postgres", Password = password
+            }.ConnectionString;
+        }
+    }
 
     public static async Task<string> CreateAsync()
     {

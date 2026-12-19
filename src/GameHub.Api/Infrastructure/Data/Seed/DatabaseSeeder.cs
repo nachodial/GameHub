@@ -3,11 +3,9 @@ namespace GameHub.Infrastructure.Data.Seed;
 using GameHub.Domain.Constants;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 public class DatabaseSeeder(
-    UserManager<Account> userManager,
     ILogger<DatabaseSeeder> logger,
     AppDbContext context)
 {
@@ -18,15 +16,12 @@ public class DatabaseSeeder(
 
         try
         {
-            await SeedAdminAsync();
-
             var guestUser = await SeedGuestUserAsync();
-            var playerUser = await SeedPlayerUserAsync();
             var connectFour = await SeedConnectFourGameAsync();
             var soundConfig = await SeedUserSoundConfigAsync();
             var boardThemeConfig = await SeedGameBoardThemeConfigAsync();
 
-            await LinkConfigurationsAsync(connectFour, boardThemeConfig, guestUser, playerUser, soundConfig);
+            await LinkConfigurationsAsync(connectFour, boardThemeConfig, guestUser, soundConfig);
 
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -37,50 +32,6 @@ public class DatabaseSeeder(
         {
             await transaction.RollbackAsync();
             throw;
-        }
-    }
-
-    // ─────────────────────────────────────────
-    // Admin (sin cambios de lógica, solo extraído a método)
-    // ─────────────────────────────────────────
-    private async Task SeedAdminAsync()
-    {
-        const string email = "admin@example.com";
-        const string password = "Password123!";
-        const UserRole role = UserRole.Admin;
-
-        var account = await userManager.FindByEmailAsync(email);
-
-        if (account is null)
-        {
-            var user = new User { Nickname = "adminNick" };
-            context.HubUsers.Add(user);
-
-            account = new Account
-            {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true,
-                User = user
-            };
-
-            var result = await userManager.CreateAsync(account, password);
-            if (!result.Succeeded)
-                throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
-
-            logger.LogInformation("Cuenta de administrador creada: {Email}", email);
-        }
-
-        var userEntity = await context.HubUsers.FirstOrDefaultAsync(u => u.Id == account.UserId)
-            ?? throw new InvalidOperationException($"No se encontró el User asociado a la cuenta {email}.");
-
-        var hasRole = await context.UserRoleAssignments
-            .AnyAsync(x => x.UserId == userEntity.Id && x.Role == role);
-
-        if (!hasRole)
-        {
-            context.UserRoleAssignments.Add(new UserRoleAssignment { UserId = userEntity.Id, Role = role });
-            logger.LogInformation("Rol {Role} asignado al usuario {Email}", role, email);
         }
     }
 
@@ -99,39 +50,6 @@ public class DatabaseSeeder(
 
         logger.LogInformation("Usuario invitado de demo creado");
         return guest;
-    }
-
-    // ─────────────────────────────────────────
-    // Usuario registrado (con Account)
-    // ─────────────────────────────────────────
-    private async Task<User> SeedPlayerUserAsync()
-    {
-        const string email = "player@example.com";
-        const string password = "Password123!";
-
-        var account = await userManager.FindByEmailAsync(email);
-        if (account is not null)
-            return await context.HubUsers.FirstAsync(u => u.Id == account.UserId);
-
-        var player = new User { Nickname = "player-demo" };
-        context.HubUsers.Add(player);
-
-        account = new Account
-        {
-            UserName = email,
-            Email = email,
-            EmailConfirmed = true,
-            User = player
-        };
-
-        var result = await userManager.CreateAsync(account, password);
-        if (!result.Succeeded)
-            throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
-
-        context.UserRoleAssignments.Add(new UserRoleAssignment { User = player, Role = UserRole.Player });
-
-        logger.LogInformation("Usuario jugador de demo creado: {Email}", email);
-        return player;
     }
 
     // ─────────────────────────────────────────
@@ -231,7 +149,6 @@ public class DatabaseSeeder(
         Game game,
         Configuration gameConfig,
         User guest,
-        User player,
         Configuration userConfig)
     {
         // Los .Id son 0 si la entidad recién se creó en memoria (aún no hubo SaveChanges),
@@ -251,7 +168,6 @@ public class DatabaseSeeder(
         }
 
         await AssignUserConfigValueAsync(guest, userConfig, "true");
-        await AssignUserConfigValueAsync(player, userConfig, "false");
     }
 
     private async Task AssignUserConfigValueAsync(User user, Configuration config, string value)

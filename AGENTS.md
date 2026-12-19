@@ -35,7 +35,7 @@ Every session starts as an anonymous `User`; an `Account` is optional and can be
 - `dotnet build GameHub.slnx` builds the API and catches compile-time issues.
 - `docker compose up postgres redis -d` starts local PostgreSQL and Redis dependencies.
 - `cd src/GameHub.Api && dotnet watch run` runs the API locally with hot reload.
-- `docker compose up --build api` builds and runs the full containerized stack.
+- `docker compose up` builds and runs the production stack using the private production Compose file. See readme.md for setup.
 - `dotnet ef migrations add <Name> --project src/GameHub.Api` creates a new EF migration after model changes.
 
 ## Coding Style & Naming Conventions
@@ -58,4 +58,4 @@ Pull requests should include a brief description, commands run (`dotnet build`, 
 
 ## Security & Configuration Tips
 
-Do not commit real secrets. Use `appsettings.Development.json`, environment variables, or Docker Compose overrides for local values. Default local services use PostgreSQL on `5432`, Redis on `6379`, and the API container on `8080`.
+Do not commit real secrets. Keep secrets empty in tracked settings. Use the matching example templates for the ignored docker-compose.yml and appsettings.{Environment}.json files. Local development uses PostgreSQL on `5432`, Redis on `6379`, and the API on `5045` (HTTP).

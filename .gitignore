@@ -5,6 +5,12 @@
 
 # dotenv files
 .env
+.env.*
+/docker-compose.yml
+/docker-compose.override.yml
+/sixlabors.lic
+/src/GameHub.Api/appsettings.Production.json
+/src/GameHub.Api/appsettings.Development.json
 
 # User-specific files
 *.rsuser

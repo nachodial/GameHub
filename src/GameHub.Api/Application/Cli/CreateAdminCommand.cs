@@ -4,7 +4,7 @@ using GameHub.Application.Common.Interfaces;
 using GameHub.Infrastructure.Extensions;
 using Serilog;
 
-//ejemplo: dotnet run -- --cmd:create-admin email=admin@gamehub.com password=SecurePassword123 retries=5 --dry-run
+//ejemplo: dotnet run -- --cmd:create-admin email=admin@gamehub.com password= retries=5 --dry-run
 public class CreateAdminCommand : ICliCommand
 {
     public string CommandName => "create-admin";
