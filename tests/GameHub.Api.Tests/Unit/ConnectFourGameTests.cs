@@ -55,7 +55,7 @@ public class ConnectFourGameTests : IAsyncLifetime
     /// Crea la partida Started (con estado inicializado y guardado) y devuelve la
     /// match recién cargada de BD con sus participantes.
     /// </summary>
-    private async Task<(Match Match, Participant Red, Participant Yellow)> CreateStartedMatchAsync()
+    private async Task<(Match Match, Participant Red, Participant Yellow)> CreateStartedMatchAsync(bool initializeBoard = true)
     {
         await using var setup = _db.NewContext();
 
@@ -63,24 +63,22 @@ public class ConnectFourGameTests : IAsyncLifetime
         setup.HubUsers.AddRange(users);
         await setup.SaveChangesAsync();
 
-        var match = new Match { Game = _gameEntity, Status = MatchStatus.Pending };
-        setup.Entry(_gameEntity).State = EntityState.Unchanged; // ya existe: evita INSERT duplicado
-        var red = new Participant { User = users[0], UserId = users[0].Id, Type = ParticipantType.Player, Seat = 1 };
-        var yellow = new Participant { User = users[1], UserId = users[1].Id, Type = ParticipantType.Player, Seat = 2 };
-        match.Participants.Add(red);
-        match.Participants.Add(yellow);
+        setup.Entry(_gameEntity).State = EntityState.Unchanged;
+        var match = Match.CreateCustom(_gameEntity, users[0]);
+        match.AddPlayer(users[1]);
         setup.Matches.Add(match);
-
-        var game = new ConnectFourGame(setup); // mismo contexto: la instancia se guarda con el status
-        await game.InitializeAsync(match, default); match.Status = MatchStatus.Started;
-        match.Revision = 1;
-        await setup.SaveChangesAsync(); // instancia + status en la misma transacción
+        await setup.SaveChangesAsync(TestContext.Current.CancellationToken);
+        match.LinkInitialOwner();
+        if (initializeBoard)
+            await new ConnectFourGame(setup).InitializeAsync(match, TestContext.Current.CancellationToken);
+        match.MarkStarted();
+        await setup.SaveChangesAsync(TestContext.Current.CancellationToken);
         setup.ChangeTracker.Clear();
 
-        var reloaded = await _db.NewContext().Matches
-            .Include(m => m.Game)
-            .Include(m => m.Participants)
-            .FirstAsync(m => m.Id == match.Id);
+        var reloaded = await setup.Matches
+            .Include(item => item.Game)
+            .Include(item => item.Participants)
+            .SingleAsync(item => item.Id == match.Id, TestContext.Current.CancellationToken);
 
         return (reloaded, reloaded.Participants.First(p => p.Seat == 1), reloaded.Participants.First(p => p.Seat == 2));
     }
@@ -110,7 +108,7 @@ public class ConnectFourGameTests : IAsyncLifetime
             ActionCtx(match, red, JsonSerializer.SerializeToElement(new { column = 3 })), default);
 
         Assert.IsType<GameActionOutcome.Applied>(outcome);
-        match.Revision++;
+        match.ApplyGameChange(null);
         await writer.SaveChangesAsync(); // como hace el pipeline tras un Applied
 
         // Recarga desde BD con contexto fresco: el tablero reasignado por
@@ -134,13 +132,13 @@ public class ConnectFourGameTests : IAsyncLifetime
         var first = await game.HandleActionAsync(
             ActionCtx(match, red, JsonSerializer.SerializeToElement(new { column = 0 })), default);
         Assert.IsType<GameActionOutcome.Applied>(first);
-        match.Revision++;
+        match.ApplyGameChange(null);
         await writer.SaveChangesAsync();
 
         var second = await game.HandleActionAsync(
             ActionCtx(match, yellow, JsonSerializer.SerializeToElement(new { column = 1 })), default);
         Assert.IsType<GameActionOutcome.Applied>(second);
-        match.Revision++;
+        match.ApplyGameChange(null);
         await writer.SaveChangesAsync();
 
         var reloaded = await NewGame().GetSnapshotAsync(match, default);
@@ -192,12 +190,7 @@ public class ConnectFourGameTests : IAsyncLifetime
     [Fact]
     public async Task Snapshot_WhenNoInstanceExists_ReturnsNull()
     {
-        await using var setup = _db.NewContext();
-        var match = new Match { Game = _gameEntity, Status = MatchStatus.Started };
-        setup.Entry(_gameEntity).State = EntityState.Unchanged;
-        setup.Matches.Add(match);
-        await setup.SaveChangesAsync();
-
+        var (match, _, _) = await CreateStartedMatchAsync(initializeBoard: false);
         var game = NewGame();
         Assert.Null(await game.GetSnapshotAsync(match, default));
     }
@@ -235,7 +228,7 @@ public class ConnectFourGameTests : IAsyncLifetime
         var outcome2 = await game2.HandleActionAsync(
             ActionCtx(match2, yellow, JsonSerializer.SerializeToElement(new { column = 0 })), default);
         Assert.IsType<GameActionOutcome.Applied>(outcome2);
-        match2.Revision++;
+        match2.ApplyGameChange(null);
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync());
     }

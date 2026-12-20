@@ -4,12 +4,14 @@
 
 GameHub is a .NET 10 ASP.NET Core Minimal API project. The solution is `GameHub.slnx`; the API lives in `src/GameHub.Api/`.
 
-- `Api/` contains endpoint groups, filters, and HTTP-facing adapters.
+- `Presentation/` contains HTTP endpoints, filters, and SignalR hubs.
 - `Application/` contains DTOs, services, validators, CLI commands, and shared interfaces/models.
 - `Domain/` contains entities, enums, constants, and game-specific domain models.
 - `Infrastructure/` contains EF Core, migrations, Redis, JWT, SignalR, OpenAPI, CORS, and other technical integrations.
 
-Follow the existing feature shape when adding modules, for example `Application/Matches/{DTOs,Services,Validators}` plus `Api/Matches/MatchEndpoints.cs`.
+Follow the existing feature shape when adding modules, for example `Application/Matches/{DTOs,Services,Validators}` plus `Presentation/Api/Matches/MatchEndpoints.cs`.
+
+Prefer simple solutions that follow native .NET conventions and existing project patterns. Introduce new abstractions, layers, or dependencies only when they solve a concrete problem.
 
 ## Guest & Account Flow
 
@@ -31,6 +33,8 @@ Every session starts as an anonymous `User`; an `Account` is optional and can be
 
 ## Build, Test, and Development Commands
 
+Keep the development API on the host with hot reload. Use Compose only for PostgreSQL and Redis during development. After initial configuration, the two startup commands below must work without extra scripts or manual environment exports.
+
 - `dotnet restore GameHub.slnx` restores NuGet packages.
 - `dotnet build GameHub.slnx` builds the API and catches compile-time issues.
 - `docker compose up postgres redis -d` starts local PostgreSQL and Redis dependencies.
@@ -42,7 +46,7 @@ Every session starts as an anonymous `User`; an `Account` is optional and can be
 
 Use C# conventions already present in the codebase: four-space indentation, file-scoped organization by feature, `PascalCase` for public types/methods, `camelCase` for locals and parameters, and `Async` suffixes for asynchronous methods. Nullable reference types and implicit usings are enabled.
 
-Keep dependencies flowing toward the domain: `Api` adapts HTTP, `Application` coordinates use cases, `Domain` holds rules, and `Infrastructure` implements external concerns. Prefer FluentValidation for request validation and extension methods under `Infrastructure/Extensions` for service registration.
+Keep dependencies flowing toward the domain. `Presentation` adapts HTTP and SignalR, `Application` coordinates use cases, `Domain` holds rules, and `Infrastructure` implements external concerns. Prefer FluentValidation for request validation and extension methods under `Infrastructure/Extensions` for service registration.
 
 ## Testing Guidelines
 
@@ -58,4 +62,7 @@ Pull requests should include a brief description, commands run (`dotnet build`, 
 
 ## Security & Configuration Tips
 
-Do not commit real secrets. Keep secrets empty in tracked settings. Use the matching example templates for the ignored docker-compose.yml and appsettings.{Environment}.json files. Local development uses PostgreSQL on `5432`, Redis on `6379`, and the API on `5045` (HTTP).
+- Keep shared, non-sensitive defaults in `appsettings.json`. Use ASP.NET Core's built-in loading of `appsettings.Development.json` and `appsettings.Production.json` for environment-specific API settings.
+- Version templates with empty secret fields. Keep the active `docker-compose.yml` and both environment-specific JSON files out of Git and Docker images. Mount the production JSON read-only at runtime.
+- Keep API connection strings in the corresponding JSON file. Limit Compose configuration to container needs. Avoid duplicate configuration sources such as an additional `.env` file.
+- Local development uses PostgreSQL on `5432`, Redis on `6379`, and the API on `5045` (HTTP).

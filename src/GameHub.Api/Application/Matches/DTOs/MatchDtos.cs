@@ -1,5 +1,6 @@
 namespace GameHub.Application.Matches.DTOs;
 
+using System.Text.Json.Serialization;
 using GameHub.Domain.Enums;
 
 public record MatchResponse(
@@ -7,6 +8,10 @@ public record MatchResponse(
     int GameId,
     string GameModule,
     int? OwnerId,
+    int? CreatorUserId,
+    int? Revision,
+    MatchEndReason? EndReason,
+    int[] WinnerSeats,
     bool IsCustomMatch,
     MatchStatus Status,
     MatchVisibility Visibility,
@@ -15,7 +20,11 @@ public record MatchResponse(
     DateTime? EndedAt,
     IReadOnlyCollection<ParticipantResponse> Participants,
     IReadOnlyCollection<MatchConfigurationResponse> Configurations
-);
+)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartErrorCode { get; init; }
+}
 
 public record ParticipantResponse(
     int Id,
@@ -23,7 +32,8 @@ public record ParticipantResponse(
     string Nickname,
     string? Avatar,
     int? Seat,
-    ParticipantType Type
+    ParticipantType Type,
+    DateTime? AbandonedAt
 );
 
 public record MatchConfigurationResponse(
@@ -34,57 +44,16 @@ public record MatchConfigurationResponse(
     string Value
 );
 
-public record CreateMatchRequest(
-    int GameId,
-    int? OwnerUserId,
-    MatchStatus Status,
-    MatchVisibility Visibility,
-    string? JoinCode,
-    string? Password,
-    IReadOnlyCollection<ParticipantRequest>? Participants,
-    IReadOnlyCollection<MatchConfigurationRequest>? Configurations
-);
-
 public record CreateCustomMatchRequest(
     int GameId,
     MatchVisibility Visibility,
-    string? JoinCode,
     string? Password,
     int? Seat,
     IReadOnlyCollection<MatchConfigurationRequest>? Configurations
 );
 
 public record JoinMatchRequest(
-    string? JoinCode,
     string? Password,
-    int? Seat,
-    ParticipantType Type
-);
-
-public record ReplaceMatchRequest(
-    int GameId,
-    int? OwnerUserId,
-    MatchStatus Status,
-    MatchVisibility Visibility,
-    string? JoinCode,
-    string? Password,
-    DateTime? EndedAt,
-    IReadOnlyCollection<ParticipantRequest>? Participants,
-    IReadOnlyCollection<MatchConfigurationRequest>? Configurations
-);
-
-public record UpdateMatchRequest(
-    int? GameId,
-    int? OwnerUserId,
-    MatchStatus? Status,
-    MatchVisibility? Visibility,
-    string? JoinCode,
-    string? Password,
-    DateTime? EndedAt
-);
-
-public record ParticipantRequest(
-    int UserId,
     int? Seat,
     ParticipantType Type
 );

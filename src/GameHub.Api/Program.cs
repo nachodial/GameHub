@@ -59,7 +59,9 @@ if (await app.HandleCliCommandsAsync(args))
     return;
 
 // ── Middleware ────────────────────────────────────────────────
-app.UseSerilogRequestLogging();
+// La ruta de ingreso contiene la credencial de invitación.
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api/matches/join-by-code"),
+    branch => branch.UseSerilogRequestLogging());
 app.UseCors("DefaultPolicy");
 app.UseAuthentication();
 app.UseAuthorization();

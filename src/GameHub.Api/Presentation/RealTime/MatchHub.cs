@@ -2,7 +2,7 @@ namespace GameHub.Presentation.RealTime;
 
 using System.Text.Json;
 using GameHub.Application.Realtime.Contracts;
-using GameHub.Application.Realtime.DTOs;
+using GameHub.Application.Matches.Services;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using GameHub.Infrastructure.Extensions;
@@ -11,13 +11,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
-/// <summary>
-/// Hub de partidas, maneja conexión, snapshot y las recibe las acciones del jugador para delegarlas al engine adecuado
-/// </summary>
 [Authorize]
 public class MatchHub(
     GameActionDispatcher dispatcher,
-    MatchBroadcaster broadcaster,
+    IMatchBroadcaster broadcaster,
     AppDbContext context,
     ILogger<MatchHub> logger
 ) : Hub
@@ -25,7 +22,7 @@ public class MatchHub(
     private const string MatchIdKey = "matchId";
 
     private readonly GameActionDispatcher _dispatcher = dispatcher;
-    private readonly MatchBroadcaster _broadcaster = broadcaster;
+    private readonly IMatchBroadcaster _broadcaster = broadcaster;
     private readonly AppDbContext _context = context;
 
     public override async Task OnConnectedAsync()
@@ -37,7 +34,10 @@ public class MatchHub(
         }
 
         var userId = Context.User?.GetUserId();
-        var isParticipant = await _context.Participants.AnyAsync(p => p.MatchId == matchId && p.UserId == userId, Context.ConnectionAborted);
+        var isParticipant = await _context.Participants.AnyAsync(participant =>
+            participant.MatchId == matchId && participant.UserId == userId
+            && (participant.Match.Status == MatchStatus.Started || participant.Match.Status == MatchStatus.Finished),
+            Context.ConnectionAborted);
         if (!isParticipant)
         {
             Context.Abort();
@@ -47,14 +47,13 @@ public class MatchHub(
         Context.Items[MatchIdKey] = matchId;
         await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeGroups.Match(matchId), Context.ConnectionAborted);
 
-        // Enviar snapshot del estado actual de la partida en caso de estar reconectando
         try
         {
             await SendSnapshotAsync(matchId, Context.ConnectionAborted);
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            logger.LogWarning(ex, "Snapshot inicial falló para la partida {MatchId} (conexión {ConnectionId})", matchId, Context.ConnectionId);
+            logger.LogWarning(exception, "Snapshot inicial falló para la partida {MatchId} (conexión {ConnectionId})", matchId, Context.ConnectionId);
         }
 
         await base.OnConnectedAsync();
@@ -65,9 +64,9 @@ public class MatchHub(
         var matchId = (int)Context.Items[MatchIdKey]!;
 
         var match = await _context.Matches
-            .Include(m => m.Game)
-            .Include(m => m.Participants)
-            .FirstOrDefaultAsync(m => m.Id == matchId, Context.ConnectionAborted);
+            .Include(match => match.Game)
+            .Include(match => match.Participants)
+            .FirstOrDefaultAsync(match => match.Id == matchId, Context.ConnectionAborted);
 
         if (match is null)
         {
@@ -79,28 +78,22 @@ public class MatchHub(
             return;
         }
 
-        // Validación genérica (participante, partida en curso, asiento), ejecución del juego y broadcast viven en el pipeline.
-        await _dispatcher.HandleActionAsync(match, Context.User!, Context.ConnectionId, actionType, payload, Context.ConnectionAborted);
+        await _dispatcher.HandleActionAsync(match, Context.User!.GetUserId(), Context.ConnectionId, actionType, payload, Context.ConnectionAborted);
     }
 
-    /// <summary>
-    /// Resincronización bajo demanda, manda el snapshot solo al caller
-    /// </summary>
     public Task RequestSnapshot() => SendSnapshotAsync((int)Context.Items[MatchIdKey]!, Context.ConnectionAborted);
 
-    /// <summary>
-    /// Snapshot del estado actual de la partida
-    /// </summary>
-    private async Task SendSnapshotAsync(int matchId, CancellationToken ct)
+    private async Task SendSnapshotAsync(int matchId, CancellationToken cancellationToken)
     {
         var match = await _context.Matches
-            .Include(m => m.Game)
-            .Include(m => m.Participants)
-            .FirstOrDefaultAsync(m => m.Id == matchId, ct);
+            .Include(match => match.Game)
+            .Include(match => match.Participants)
+            .FirstOrDefaultAsync(match => match.Id == matchId, cancellationToken);
 
-        if (match is null || match.Status is MatchStatus.Pending or MatchStatus.Canceled)
+        if (match is null || match.Status is MatchStatus.Pending or MatchStatus.Canceled
+            || !match.Participants.Any(player => player.UserId == Context.User!.GetUserId()))
             return;
 
-        await _broadcaster.SendSnapshotToConnectionAsync(match, Context.ConnectionId, ct);
+        await _broadcaster.SendSnapshotToConnectionAsync(match, Context.ConnectionId, cancellationToken);
     }
 }

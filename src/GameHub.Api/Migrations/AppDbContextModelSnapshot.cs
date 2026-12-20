@@ -17,7 +17,7 @@ namespace GameHub.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -345,6 +345,9 @@ namespace GameHub.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("CreatorUserId")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("EndReason")
                         .HasColumnType("integer");
 
@@ -353,6 +356,9 @@ namespace GameHub.Api.Migrations
 
                     b.Property<int>("GameId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("IsCustomMatch")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("JoinCode")
                         .HasColumnType("text");
@@ -383,9 +389,14 @@ namespace GameHub.Api.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("CreatorUserId");
+
                     b.HasIndex("EndedAt");
 
                     b.HasIndex("GameId");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
 
                     b.HasIndex("OwnerId");
 
@@ -432,6 +443,9 @@ namespace GameHub.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AbandonedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("MatchId")
                         .HasColumnType("integer");
 
@@ -476,6 +490,7 @@ namespace GameHub.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("RevokedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("TokenHash")
@@ -487,7 +502,8 @@ namespace GameHub.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TokenHash");
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -731,6 +747,11 @@ namespace GameHub.Api.Migrations
 
             modelBuilder.Entity("GameHub.Domain.Entities.Match", b =>
                 {
+                    b.HasOne("GameHub.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GameHub.Domain.Entities.Game", "Game")
                         .WithMany("Matches")
                         .HasForeignKey("GameId")

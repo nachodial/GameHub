@@ -18,7 +18,7 @@ public static class AuthEndpoints
         group.MapPost("/logout", async (HttpContext httpContext, AuthService service) => await service.LogoutAsync(httpContext));
         group.MapGet("/me", async (ClaimsPrincipal principal, AuthService service) => await service.GetMeAsync(principal)).RequireAuthorization();
 
-        group.MapPost("/refresh", async (HttpContext httpContext, AuthService service) => await service.RefreshAccessToken(httpContext));
+        group.MapPost("/refresh", async (HttpContext httpContext, AuthService service) => await service.RefreshAccessTokenAsync(httpContext));
 
         // Endpoint de ejemplo protegido — solo Admin
         group.MapGet("/admin-only", () => Results.Ok("solo admins"))

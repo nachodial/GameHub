@@ -4,24 +4,32 @@ using System.Text.Json;
 using GameHub.Application.GameEngines;
 using GameHub.Application.GameEngines.ConnectFour.DTOs;
 using GameHub.Application.GameEngines.ConnectFour.Methods;
-using GameHub.Application.Matches.Services;
 using GameHub.Application.Realtime.Contracts;
 using GameHub.Application.Realtime.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Entities.Games;
 using GameHub.Domain.Enums;
 using GameHub.Domain.Enums.Games;
+using GameHub.Domain.Matches;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
 /// Implementación de <see cref="IInternalGame"/> para Connect Four. <br/>
-/// Invariante del juego: Seat 1 = Red, Seat 2 = Yellow, y el asiento 1 tiene el primer turno (orden de llegada).
+/// Invariante del juego: Seat 1 = Red, Seat 2 = Yellow, y el asiento 1 tiene el primer turno.
 /// </summary>
 public class ConnectFourGame(AppDbContext context) : IInternalGame
 {
     private readonly AppDbContext _context = context;
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+
+    public bool SupportsPlayerLimits(int minimum, int? maximum) => minimum == 2 && maximum == 2;
+
+    public bool HasValidSeats(Match match)
+    {
+        var seats = match.Participants.Where(player => player.IsPlayer).Select(player => player.Seat).ToArray();
+        return seats.Length == 2 && seats.Contains(1) && seats.Contains(2);
+    }
 
     public Task InitializeAsync(Match match, CancellationToken ct)
     {
@@ -76,6 +84,14 @@ public class ConnectFourGame(AppDbContext context) : IInternalGame
         }
 
         return new GameActionOutcome.Applied(null);
+    }
+
+    public Task<MatchResult?> HandleAbandonmentAsync(Match match, Participant leavingPlayer, CancellationToken cancellationToken)
+    {
+        var opponent = match.Participants.Single(player =>
+            player.Type == ParticipantType.Player && player.Seat != leavingPlayer.Seat);
+        var result = new MatchResult(MatchEndReason.Abandoned, [opponent.Seat!.Value]);
+        return Task.FromResult<MatchResult?>(result);
     }
 
     public async Task<GameSnapshot?> GetSnapshotAsync(Match match, CancellationToken ct)

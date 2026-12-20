@@ -16,9 +16,6 @@ public class ConnectFourInstanceConfig : IEntityTypeConfiguration<ConnectFourIns
 
         builder.Property(c => c.BoardState).HasColumnType("jsonb");
 
-        //ConnectFourEngine.TryPlacePiece() es el unico punto en donde se modifica BoardState y lo muta por referencia
-        //por lo que no es necesario hacer un comparador manual
-
         builder.Property(c => c.Version).IsRowVersion();
     }
 }

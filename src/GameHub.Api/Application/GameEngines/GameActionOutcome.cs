@@ -1,5 +1,7 @@
 namespace GameHub.Application.GameEngines;
 
+using GameHub.Domain.Matches;
+
 /// <summary>
 /// Resultado de una acción sobre el estado del juego. El pipeline traduce cada variante.
 /// </summary>

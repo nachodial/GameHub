@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Identity;
+using GameHub.Domain.Entities;
 using GameHub.Application.Auth.Services;
 using GameHub.Application.Configuration.Services;
 using GameHub.Application.Configuration.Validators;
@@ -24,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<GameService>();
         services.AddScoped<GameConfigurationService>();
         services.AddScoped<MatchService>();
+        services.AddScoped<IPasswordHasher<Game>, PasswordHasher<Game>>();
         services.AddScoped<MatchParticipationService>();
         services.AddScoped<MatchLifecycleService>();
         services.AddScoped<MatchConfigurationService>();

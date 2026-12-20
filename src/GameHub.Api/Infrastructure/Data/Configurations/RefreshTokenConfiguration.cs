@@ -8,6 +8,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
 {
     public void Configure(EntityTypeBuilder<RefreshToken> builder)
     {
-        builder.HasIndex(rt => rt.TokenHash);
+        builder.HasIndex(token => token.TokenHash).IsUnique();
+        builder.Property(token => token.RevokedAt).IsConcurrencyToken();
     }
 }

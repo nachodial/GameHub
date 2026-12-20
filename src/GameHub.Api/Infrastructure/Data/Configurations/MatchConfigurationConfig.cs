@@ -15,11 +15,6 @@ public class MatchConfigurationConfig : IEntityTypeConfiguration<MatchConfigurat
             .HasForeignKey(mc => mc.GameConfigurationId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(mc => mc.Match)
-            .WithMany(m => m.Configurations)
-            .HasForeignKey(mc => mc.MatchId)
-            .OnDelete(DeleteBehavior.Cascade);
-
         builder.HasIndex(mc => new { mc.MatchId, mc.GameConfigurationId }).IsUnique();
     }
 }

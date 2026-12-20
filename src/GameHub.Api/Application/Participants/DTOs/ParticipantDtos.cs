@@ -8,26 +8,6 @@ public record ParticipantDetailsResponse(
     int UserId,
     string Nickname,
     int? Seat,
-    ParticipantType Type
-);
-
-public record CreateParticipantRequest(
-    int MatchId,
-    int UserId,
-    int? Seat,
-    ParticipantType Type
-);
-
-public record ReplaceParticipantRequest(
-    int MatchId,
-    int UserId,
-    int? Seat,
-    ParticipantType Type
-);
-
-public record UpdateParticipantRequest(
-    int? MatchId,
-    int? UserId,
-    int? Seat,
-    ParticipantType? Type
+    ParticipantType Type,
+    DateTime? AbandonedAt
 );

@@ -1,14 +1,13 @@
 namespace GameHub.Infrastructure.GameConnection;
 
 using System.Net.WebSockets;
-using System.Security.Claims;
 using System.Text.Json;
 using GameHub.Application.Common.Interfaces;
 using GameHub.Domain.Entities;
 
 public class ForwardingActionHandler : IGameActionHandler
 {
-    public Task HandleActionAsync(Match match, ClaimsPrincipal caller, string connectionId, string actionType, JsonElement payload, CancellationToken ct)
+    public Task HandleActionAsync(Match match, int userId, string connectionId, string actionType, JsonElement payload, CancellationToken ct)
     {
         throw new NotImplementedException("Bridge hacia servidores externos — pendiente.");
     }

@@ -33,10 +33,11 @@ public class AuthService(
             var user = new User { Nickname = NicknameGenerator.GenerateRandomNickname() };
             _context.HubUsers.Add(user);
             _context.UserRoleAssignments.Add(new UserRoleAssignment { User = user, Role = UserRole.Guest });
-            _tokenService.IssueRefreshToken(user, httpContext);
+            var refreshToken = _tokenService.PrepareRefreshToken(user, httpContext.Request.Headers.UserAgent.ToString());
             try
             {
                 await _context.SaveChangesAsync();
+                httpContext.Response.Cookies.Append("refreshToken", refreshToken, _tokenService.RefreshCookieOptions());
                 return Results.Ok(new { token = _tokenService.GenerateAccessToken(user, [UserRole.Guest]) });
             }
             catch (DbUpdateException)
@@ -62,8 +63,9 @@ public class AuthService(
         var roles = await _roleService.GetRolesAsync(account.User.Id);
         var token = _tokenService.GenerateAccessToken(account.User, roles);
 
-        _tokenService.IssueRefreshToken(account.User, httpContext);
+        var refreshToken = _tokenService.PrepareRefreshToken(account.User, httpContext.Request.Headers.UserAgent.ToString());
         await _context.SaveChangesAsync();
+        httpContext.Response.Cookies.Append("refreshToken", refreshToken, _tokenService.RefreshCookieOptions());
 
         return Results.Ok(new AuthResponse(
             token,
@@ -97,7 +99,7 @@ public class AuthService(
             user.Nickname = req.Nickname;
 
         //dentro de una transacción ya que CreateAsync crea en el momento
-        await using var transaction = await context.Database.BeginTransactionAsync();
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
             var account = new Account
@@ -170,33 +172,35 @@ public class AuthService(
 
     public async Task<IResult> LogoutAsync(HttpContext httpContext)
     {
-        if (!httpContext.Request.Cookies.TryGetValue("refreshToken", out var raw) || string.IsNullOrWhiteSpace(raw))
+        if (!httpContext.Request.Cookies.TryGetValue("refreshToken", out var rawToken) || string.IsNullOrWhiteSpace(rawToken))
         {
             return Results.Ok();
         }
 
-        if (await _tokenService.ConsumeRefreshToken(raw) != null)
-            await _context.SaveChangesAsync();
+        if (await _tokenService.ConsumeRefreshTokenAsync(rawToken) is null || !await _tokenService.TrySaveTokenChangesAsync())
+            return Results.Ok();
 
         httpContext.Response.Cookies.Delete("refreshToken", _tokenService.RefreshCookieOptions());
         return Results.Ok();
     }
 
-    public async Task<IResult> RefreshAccessToken(HttpContext httpContext)
+    public async Task<IResult> RefreshAccessTokenAsync(HttpContext httpContext)
     {
-        if (!httpContext.Request.Cookies.TryGetValue("refreshToken", out var raw) || string.IsNullOrWhiteSpace(raw))
+        if (!httpContext.Request.Cookies.TryGetValue("refreshToken", out var rawToken) || string.IsNullOrWhiteSpace(rawToken))
             return Results.Unauthorized();
 
-        var stored = await _tokenService.ConsumeRefreshToken(raw);
-        if (stored is null)
+        var storedToken = await _tokenService.ConsumeRefreshTokenAsync(rawToken);
+        if (storedToken is null)
             return Results.Unauthorized();
 
-        _tokenService.IssueRefreshToken(stored.User, httpContext);
-        await _context.SaveChangesAsync();
+        var roles = await _roleService.GetRolesAsync(storedToken.UserId);
+        var token = _tokenService.GenerateAccessToken(storedToken.User, roles);
 
-        var roles = await _roleService.GetRolesAsync(stored.UserId);
-        var token = _tokenService.GenerateAccessToken(stored.User, roles);
+        var replacement = _tokenService.PrepareRefreshToken(storedToken.User, httpContext.Request.Headers.UserAgent.ToString());
+        if (!await _tokenService.TrySaveTokenChangesAsync())
+            return Results.Unauthorized();
 
+        httpContext.Response.Cookies.Append("refreshToken", replacement, _tokenService.RefreshCookieOptions());
         return Results.Ok(new { token });
     }
 }

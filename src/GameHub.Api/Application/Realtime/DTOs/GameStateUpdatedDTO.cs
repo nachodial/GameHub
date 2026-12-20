@@ -1,6 +1,6 @@
 namespace GameHub.Application.Realtime.DTOs;
 
-using GameHub.Application.GameEngines;
+using GameHub.Domain.Matches;
 
 /// <summary>
 /// DTO con el estado de partida: formato idéntico para el snapshot y el broadcast de <c>StateUpdated</c>. <br/>

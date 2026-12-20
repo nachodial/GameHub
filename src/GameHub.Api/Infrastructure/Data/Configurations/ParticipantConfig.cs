@@ -10,11 +10,6 @@ public class ParticipantConfig : IEntityTypeConfiguration<Participant>
     {
         builder.Property(p => p.Type).HasConversion<string>();
 
-        builder.HasOne(p => p.Match)
-            .WithMany(m => m.Participants)
-            .HasForeignKey(p => p.MatchId)
-            .OnDelete(DeleteBehavior.Cascade);
-
         builder.HasOne(p => p.User)
             .WithMany()
             .HasForeignKey(p => p.UserId)

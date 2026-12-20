@@ -1,5 +1,6 @@
 namespace GameHub.Infrastructure.RealTime;
 
+using GameHub.Domain.Matches;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.Services;
 using GameHub.Application.Realtime.DTOs;
@@ -35,8 +36,10 @@ public sealed class MatchBroadcaster(
             ? new(reason, match.WinnerSeats)
             : null;
 
-        // A partir del fin los asientos ya no "tienen turno": vaciamos activos.
-        var activeSeats = finished ? Array.Empty<int>() : snapshot.ActiveSeats;
+        var abandonedSeats = match.Participants
+            .Where(player => player.AbandonedAt.HasValue && player.Seat.HasValue)
+            .Select(player => player.Seat!.Value);
+        var activeSeats = finished ? [] : snapshot.ActiveSeats.Except(abandonedSeats).ToArray();
         return new(match.Revision, snapshot.State, activeSeats, result);
     }
 

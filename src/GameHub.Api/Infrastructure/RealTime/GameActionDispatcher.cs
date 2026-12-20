@@ -1,6 +1,6 @@
 namespace GameHub.Infrastructure.RealTime;
 
-using System.Security.Claims;
+using GameHub.Application.GameEngines;
 using System.Text.Json;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
@@ -14,15 +14,15 @@ public class GameActionDispatcher(ForwardingActionHandler forwarder, GameActionP
     private readonly ForwardingActionHandler _forwarder = forwarder;
     private readonly GameActionPipeline _pipeline = pipeline;
 
-    public async Task HandleActionAsync(Match match, ClaimsPrincipal principal, string connectionId, string actionType, JsonElement payload, CancellationToken ct)
+    public async Task HandleActionAsync(Match match, int userId, string connectionId, string actionType, JsonElement payload, CancellationToken ct)
     {
         if (match.Game.HostingMode == GameHostingMode.ExternalService)
         {
-            await _forwarder.HandleActionAsync(match, principal, connectionId, actionType, payload, ct);
+            await _forwarder.HandleActionAsync(match, userId, connectionId, actionType, payload, ct);
             return;
         }
 
         //pipeline para juegos internos en la API
-        await _pipeline.ExecuteAsync(match, principal, connectionId, actionType, payload, ct);
+        await _pipeline.ExecuteAsync(match, userId, connectionId, actionType, payload, ct);
     }
 }

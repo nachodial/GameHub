@@ -1,6 +1,6 @@
 namespace GameHub.Application.GameEngines;
 
-using System.Text.Json;
+using GameHub.Domain.Matches;
 using GameHub.Domain.Entities;
 
 /// <summary>
@@ -11,6 +11,9 @@ using GameHub.Domain.Entities;
 /// </summary>
 public interface IInternalGame
 {
+    bool SupportsPlayerLimits(int minimum, int? maximum);
+    bool HasValidSeats(Match match);
+
     /// <summary>
     /// Crea el estado inicial del juego. NO llama a <c>SaveChanges()</c>.
     /// </summary>
@@ -21,6 +24,9 @@ public interface IInternalGame
     /// NO persiste ni emite: el pipeline guarda y hace broadcast después.
     /// </summary>
     Task<GameActionOutcome> HandleActionAsync(GameActionContext ctx, CancellationToken ct);
+
+    // AbandonedAt ya está asignado. Un resultado nulo mantiene la partida en curso.
+    Task<MatchResult?> HandleAbandonmentAsync(Match match, Participant leavingPlayer, CancellationToken cancellationToken);
 
     /// <summary>
     /// Estado actual en su forma pública. Debe usar entidades ya tracked cuando

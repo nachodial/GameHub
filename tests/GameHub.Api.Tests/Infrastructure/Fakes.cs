@@ -4,6 +4,8 @@ using System.Text.Json;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.Services;
 using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
+using GameHub.Domain.Matches;
 
 /// <summary>
 /// IMatchBroadcaster falso: registra las llamadas para que los tests del pipeline
@@ -50,7 +52,10 @@ public sealed class FakeInternalGame : IInternalGame
     private JsonException? _jsonException;
     private Exception? _genericError;
 
+    public Func<Match, CancellationToken, Task>? InitializeGame { get; init; }
     public bool Initialized { get; private set; }
+    public bool SupportsPlayerLimits(int minimum, int? maximum) => true;
+    public bool HasValidSeats(Match match) => true;
     public GameActionContext? LastAction { get; private set; }
 
     public FakeInternalGame(Func<GameActionContext, CancellationToken, Task<GameActionOutcome>>? handler = null)
@@ -76,7 +81,7 @@ public sealed class FakeInternalGame : IInternalGame
     public Task InitializeAsync(Match match, CancellationToken ct)
     {
         Initialized = true;
-        return Task.CompletedTask;
+        return InitializeGame?.Invoke(match, ct) ?? Task.CompletedTask;
     }
 
     public Task<GameActionOutcome> HandleActionAsync(GameActionContext ctx, CancellationToken ct)
@@ -86,6 +91,18 @@ public sealed class FakeInternalGame : IInternalGame
         if (_genericError is not null) return Task.FromException<GameActionOutcome>(_genericError);
         if (_handler is not null) return _handler(ctx, ct);
         return Task.FromResult<GameActionOutcome>(new GameActionOutcome.Applied(null));
+    }
+
+    public Task<MatchResult?> HandleAbandonmentAsync(Match match, Participant leavingPlayer, CancellationToken cancellationToken)
+    {
+        var remainingSeats = match.Participants
+            .Where(player => player.Type == ParticipantType.Player && player.AbandonedAt is null)
+            .Select(player => player.Seat!.Value)
+            .ToArray();
+        MatchResult? result = remainingSeats.Length == 1
+            ? new MatchResult(MatchEndReason.Abandoned, remainingSeats)
+            : null;
+        return Task.FromResult(result);
     }
 
     public Task<GameSnapshot?> GetSnapshotAsync(Match match, CancellationToken ct)

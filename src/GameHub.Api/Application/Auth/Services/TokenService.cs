@@ -36,8 +36,6 @@ public class TokenService(
             ..roles.Select(r => new Claim("role", r.ToString()))
         ];
 
-        // claims.AddRange(roles.Select(r => new Claim("role", r)));
-
         var token = new JwtSecurityToken(
             issuer: _jwtOptions.Issuer,
             audience: _jwtOptions.Audience,
@@ -48,7 +46,7 @@ public class TokenService(
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public (string token, string hash) GenerateRefreshToken()
+    private static (string token, string hash) GenerateRefreshToken()
     {
         var raw = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
         var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
@@ -56,50 +54,46 @@ public class TokenService(
         return (raw, hash);
     }
 
-    /// <summary>
-    /// Consume el refresh token
-    /// 
-    /// <para>
-    /// IMPORTANTE: el token se actualiza pero no se actualiza la BD, es responsabilidad del caller ejecutar _context.SaveChangesAsync()
-    /// </para>
-    /// </summary>
-    /// <param name="raw"></param>
-    /// <returns></returns>
-    public async Task<RefreshToken?> ConsumeRefreshToken(string raw)
+    public async Task<RefreshToken?> ConsumeRefreshTokenAsync(string rawToken)
     {
-        var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
-        var stored = await _context.RefreshTokens.Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.TokenHash == hash);
+        var tokenHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
+        var storedToken = await _context.RefreshTokens.Include(token => token.User)
+            .SingleOrDefaultAsync(token => token.TokenHash == tokenHash);
 
-        if (stored is null || stored.RevokedAt is not null || stored.ExpiresAt < DateTime.UtcNow)
+        var currentTime = DateTime.UtcNow;
+        if (storedToken is null || storedToken.RevokedAt is not null || storedToken.ExpiresAt <= currentTime)
             return null;
 
-        stored.RevokedAt = DateTime.UtcNow;
-        return stored;
+        storedToken.RevokedAt = currentTime;
+        return storedToken;
     }
 
-    /// <summary>
-    /// Genera un nuevo refresh token para el usuario y lo guarda en la Cookie http 
-    /// 
-    /// <para>
-    /// IMPORTANTE: el token se crea pero no se actualiza la BD, es responsabilidad del caller ejecutar _context.SaveChangesAsync()
-    /// </para>
-    /// </summary>
-    /// <param name="user"></param>
-    /// <param name="httpContext"></param>
-    public void IssueRefreshToken(User user, HttpContext httpContext)   // User, no int; ya no necesita async
+    public string PrepareRefreshToken(User user, string deviceInfo)
     {
-        var (raw, hash) = GenerateRefreshToken();
+        var (rawToken, tokenHash) = GenerateRefreshToken();
         _context.RefreshTokens.Add(new RefreshToken
         {
             User = user,
-            TokenHash = hash,
-            DeviceInfo = httpContext.Request.Headers.UserAgent.ToString(),
+            TokenHash = tokenHash,
+            DeviceInfo = deviceInfo,
             ExpiresAt = DateTime.UtcNow.AddDays(60)
         });
+        return rawToken;
+    }
 
-        //envío como parte las cookies para guardar de forma segura en el front
-        httpContext.Response.Cookies.Append("refreshToken", raw, RefreshCookieOptions());
+    public async Task<bool> TrySaveTokenChangesAsync()
+    {
+        try
+        {
+            // RevokedAt protege el consumo y el reemplazo en el mismo SaveChanges.
+            await _context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException conflict) when (conflict.Entries.All(entry => entry.Entity is RefreshToken))
+        {
+            _context.ChangeTracker.Clear();
+            return false;
+        }
     }
 
     public CookieOptions RefreshCookieOptions()

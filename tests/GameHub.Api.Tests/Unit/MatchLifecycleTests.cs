@@ -1,48 +1,108 @@
-using GameHub.Application.GameEngines;
-using GameHub.Application.Matches.Services;
-using GameHub.Application.Realtime.DTOs;
+namespace GameHub.Tests.Unit;
+
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
-
-namespace GameHub.Tests.Unit;
+using GameHub.Domain.Matches;
 
 public class MatchLifecycleTests
 {
-    private static Participant Player(int seat) => new() { Type = ParticipantType.Player, Seat = seat };
+    private static Match CreateDuel()
+    {
+        var game = new Game { MinPlayers = 2, MaxPlayers = 2 };
+        var match = Match.CreateCustom(game, new User { Id = 1 });
+        match.AddPlayer(new User { Id = 2 });
+        match.MarkStarted();
+        return match;
+    }
 
     [Fact]
-    public void ApplyResult_SetsFinishedStateWithReasonAndWinners()
+    public void MarkStarted_RequiresEnoughPlayersAndInvalidatesInvitation()
     {
-        var match = new Match { Status = MatchStatus.Started };
-        var result = new MatchResult(MatchEndReason.Win, [1]);
+        var match = Match.CreateCustom(new Game { MinPlayers = 2 }, new User { Id = 1 });
+        Assert.Throws<InvalidOperationException>(match.MarkStarted);
+        Assert.True(match.IsPending);
+        Assert.NotNull(match.JoinCode);
+        match.AddPlayer(new User { Id = 2 });
+        match.MarkStarted();
 
-        MatchLifecycle.ApplyResult(match, result);
+        Assert.True(match.IsStarted);
+        Assert.Null(match.JoinCode);
+        Assert.Equal(1, match.Revision);
+        Assert.Throws<InvalidOperationException>(match.MarkStarted);
+        Assert.Throws<InvalidOperationException>(() => match.RemoveParticipant(match.Participants.First()));
+        Assert.Null(match.AddPlayer(new User { Id = 3 }));
+    }
+
+    [Fact]
+    public void ApplyGameChange_WinProtectsResultFromExternalChanges()
+    {
+        var match = CreateDuel();
+        int[] winners = [1];
+        match.ApplyGameChange(new MatchResult(MatchEndReason.Win, winners));
+        winners[0] = 2;
+        match.WinnerSeats[0] = 2;
 
         Assert.Equal(MatchStatus.Finished, match.Status);
         Assert.NotNull(match.EndedAt);
         Assert.Equal(MatchEndReason.Win, match.EndReason);
         Assert.Equal([1], match.WinnerSeats);
+        Assert.Equal(2, match.Revision);
+        Assert.Throws<InvalidOperationException>(match.CancelMatch);
     }
 
     [Fact]
-    public void ApplyResult_DrawHasEmptyWinnerSeats()
+    public void MatchResult_UsesWinnerValuesAndIgnoresLaterInputChanges()
     {
-        var match = new Match { Status = MatchStatus.Started };
+        int[] winners = [1];
+        var result = new MatchResult(MatchEndReason.Win, winners);
+        winners[0] = 2;
+        Assert.Equal(new MatchResult(MatchEndReason.Win, [1]), result);
+        Assert.Throws<ArgumentException>(() => new MatchResult(MatchEndReason.Draw, [1]));
+    }
 
-        MatchLifecycle.ApplyResult(match, new MatchResult(MatchEndReason.Draw, []));
+    [Fact]
+    public void ApplyGameChange_WhenWinningSeatIsMissing_LeavesGameUnchanged()
+    {
+        var match = CreateDuel();
+        var result = new MatchResult(MatchEndReason.Win, [3]);
+        Assert.Throws<InvalidOperationException>(() => match.ApplyGameChange(result));
+        Assert.True(match.IsStarted);
+        Assert.Equal(1, match.Revision);
+        Assert.Null(match.EndedAt);
+    }
 
+    [Fact]
+    public void ApplyGameChange_DrawHasEmptyWinnerSeats()
+    {
+        var match = CreateDuel();
+        match.ApplyGameChange(new MatchResult(MatchEndReason.Draw, []));
         Assert.Equal(MatchEndReason.Draw, match.EndReason);
-        Assert.Equal([], match.WinnerSeats);
+        Assert.Empty(match.WinnerSeats);
     }
 
     [Fact]
-    public void ApplyResult_AbandonedKeepsParticipantsUnchanged()
+    public void RecordAbandonment_OnlyMarksTheLeavingPlayer()
     {
-        var match = new Match { Status = MatchStatus.Started, Participants = [Player(1), Player(2)] };
+        var match = CreateDuel();
+        var leavingPlayer = match.Participants.First();
+        match.RecordAbandonment(leavingPlayer);
 
-        MatchLifecycle.ApplyResult(match, new MatchResult(MatchEndReason.Abandoned, [2]));
-
+        Assert.True(match.IsStarted);
+        Assert.True(leavingPlayer.HasAbandoned);
+        Assert.Throws<InvalidOperationException>(() => match.RecordAbandonment(leavingPlayer));
+        match.ApplyGameChange(new MatchResult(MatchEndReason.Abandoned, [2]));
         Assert.Equal([2], match.WinnerSeats);
-        Assert.Equal(2, match.Participants.Count); // el que abandonó no se borra
+        Assert.Equal(2, match.Participants.Count);
+    }
+
+    [Fact]
+    public void ApplyGameChange_WhenCanceled_CannotOverwriteClosure()
+    {
+        var match = CreateDuel();
+        match.CancelMatch();
+        Assert.Throws<InvalidOperationException>(() => match.ApplyGameChange(new MatchResult(MatchEndReason.Win, [1])));
+        Assert.Equal(MatchStatus.Canceled, match.Status);
+        Assert.Equal(2, match.Revision);
+        Assert.Empty(match.WinnerSeats);
     }
 }

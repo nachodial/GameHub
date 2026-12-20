@@ -1,7 +1,6 @@
 namespace GameHub.Tests.Unit;
+using GameHub.Domain.Matches;
 
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using System.Text.Json;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Realtime.Contracts;
@@ -44,34 +43,36 @@ public class GameActionPipelineTests : IAsyncLifetime
         _context.HubUsers.AddRange(users);
         await _context.SaveChangesAsync();
 
-        _match = new Match { GameId = game.Id, Status = MatchStatus.Started, Revision = 5 };
-        var participants = new Participant[]
-        {
-            new() { User = users[0], UserId = users[0].Id, Type = ParticipantType.Player, Seat = 1 },
-            new() { User = users[1], UserId = users[1].Id, Type = ParticipantType.Player, Seat = 2 },
-            new() { User = users[2], UserId = users[2].Id, Type = ParticipantType.Spectator },
-        };
-        foreach (var participant in participants)
-        {
-            _match.Participants.Add(participant);
-        }
-
-        _participants = participants;
+        _match = Match.CreateCustom(game, users[0]);
+        _match.AddPlayer(users[1]);
         _context.Matches.Add(_match);
         await _context.SaveChangesAsync();
+        _match.LinkInitialOwner();
+        _match.MarkStarted();
+        await _context.SaveChangesAsync();
+
+        // Las salas antiguas pueden tener espectadores.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Participants" ("MatchId", "UserId", "Type")
+            VALUES ({_match.Id}, {users[2].Id}, 'Spectator')
+            """, TestContext.Current.CancellationToken);
+        _participants = await _context.Participants.OrderBy(player => player.UserId)
+            .ToArrayAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void RemoveParticipant_WhenSpectatorLeaves_KeepsGameRunning()
+    {
+        _match.RemoveParticipant(_participants[2]);
+        Assert.True(_match.IsStarted);
+        Assert.Equal(1, _match.Revision);
+        Assert.Equal(2, _match.Participants.Count);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _context.DisposeAsync();
         await _db.DisposeAsync();
-    }
-
-    private static ClaimsPrincipal PrincipalOf(User user)
-    {
-        var identity = new ClaimsIdentity();
-        identity.AddClaim(new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()));
-        return new ClaimsPrincipal(identity);
     }
 
     private async Task RunAsync(
@@ -99,7 +100,7 @@ public class GameActionPipelineTests : IAsyncLifetime
 
         await pipeline.ExecuteAsync(
             match,
-            PrincipalOf(caller),
+            caller.Id,
             ConnId,
             "X",
             payload ?? default(JsonElement),
@@ -134,6 +135,21 @@ public class GameActionPipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Execute_WhenPlayerAbandoned_RejectsBeforeCallingEngine()
+    {
+        var player = _participants[0];
+        _match.RecordAbandonment(player);
+        await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var game = new FakeInternalGame();
+
+        await RunAsync(game, player.User);
+
+        Assert.Null(game.LastAction);
+        Assert.Equal(RejectionCodes.PlayerAbandoned, Assert.Single(_broadcaster.Rejections).Code);
+        Assert.Empty(_broadcaster.StateBroadcasts);
+    }
+
+    [Fact]
     public async Task Execute_WhenCallerIsSpectator_RejectsWithCoreNotPlayer()
     {
         await RunAsync(new FakeInternalGame(), _participants[2].User);
@@ -154,7 +170,7 @@ public class GameActionPipelineTests : IAsyncLifetime
         Assert.Empty(_broadcaster.EndedBroadcasts);
 
         var reloaded = await _db.NewContext().Matches.FirstAsync(m => m.Id == _match.Id);
-        Assert.Equal(6, reloaded.Revision);
+        Assert.Equal(2, reloaded.Revision);
     }
 
     [Fact]
@@ -226,7 +242,7 @@ public class GameActionPipelineTests : IAsyncLifetime
 
         var pipeline = new GameActionPipeline(pipelineContext, serviceProvider, _broadcaster, NullLogger<GameActionPipeline>.Instance);
 
-        await pipeline.ExecuteAsync(match, PrincipalOf(_participants[0].User), ConnId, "X", default(JsonElement), default);
+        await pipeline.ExecuteAsync(match, _participants[0].UserId, ConnId, "X", default(JsonElement), default);
 
         Assert.Equal(RejectionCodes.Internal, Assert.Single(_broadcaster.Rejections).Code);
     }

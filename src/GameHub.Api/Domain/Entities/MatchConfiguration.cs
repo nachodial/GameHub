@@ -1,11 +1,22 @@
 namespace GameHub.Domain.Entities;
 
-public class MatchConfiguration
+public sealed class MatchConfiguration
 {
-    public int Id { get; set; }
-    public int GameConfigurationId { get; set; }
-    public GameConfiguration GameConfiguration { get; set; } = default!;
-    public int MatchId { get; set; }
-    public Match Match { get; set; } = default!;
-    public string Value { get; set; } = ""; //segun el tipo de la opción puede ser un texto, una cantidad, un bool, o un id de la ConfigurationOption
+    private MatchConfiguration() { }
+
+    internal MatchConfiguration(Match match, GameConfiguration setting, string value)
+    {
+        Match = match;
+        MatchId = match.Id;
+        GameConfiguration = setting;
+        GameConfigurationId = setting.Id;
+        Value = value;
+    }
+
+    public int Id { get; private set; }
+    public int GameConfigurationId { get; private set; }
+    public GameConfiguration GameConfiguration { get; private set; } = null!;
+    public int MatchId { get; private set; }
+    public Match Match { get; private set; } = null!;
+    public string Value { get; private set; } = "";
 }

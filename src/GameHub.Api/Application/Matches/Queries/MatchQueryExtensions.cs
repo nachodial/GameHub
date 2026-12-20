@@ -15,38 +15,38 @@ public static class MatchQueryExtensions
     public static IQueryable<Match> WithParticipants(this IQueryable<Match> query)
     {
         return query
-            .Include(m => m.Participants)
-            .ThenInclude(p => p.User);
+            .Include(match => match.Participants)
+            .ThenInclude(participant => participant.User);
     }
 
     public static IQueryable<Match> WithConfigurations(this IQueryable<Match> query)
     {
         return query
-            .Include(m => m.Configurations)
-                .ThenInclude(mc => mc.GameConfiguration)
-                    .ThenInclude(gc => gc.Configuration);
+            .Include(match => match.Configurations)
+                .ThenInclude(setting => setting.GameConfiguration)
+                    .ThenInclude(definition => definition.Configuration);
     }
 
     public static IQueryable<Match> WithGame(this IQueryable<Match> query)
     {
         return query
-            .Include(m => m.Game);
+            .Include(match => match.Game);
     }
 
     public static IQueryable<Match> ApplyFilter(this IQueryable<Match> query, MatchFilter filter)
     {
-        if (filter.GameId is { } gameId) query = query.Where(m => m.GameId == gameId);
-        if (filter.Status is { } status) query = query.Where(m => m.Status == status);
-        if (filter.Visibility is { } visibility) query = query.Where(m => m.Visibility == visibility);
-        if (filter.ParticipantUserId is { } userId) query = query.Where(m => m.Participants.Any(p => p.UserId == userId));
-        if (filter.CreatedFrom is { } createdFrom) query = query.Where(m => m.CreatedAt >= createdFrom);
-        if (filter.CreatedTo is { } createdTo) query = query.Where(m => m.CreatedAt <= createdTo);
+        if (filter.GameId is { } gameId) query = query.Where(match => match.GameId == gameId);
+        if (filter.Status is { } status) query = query.Where(match => match.Status == status);
+        if (filter.Visibility is { } visibility) query = query.Where(match => match.Visibility == visibility);
+        if (filter.ParticipantUserId is { } userId) query = query.Where(match => match.Participants.Any(participant => participant.UserId == userId));
+        if (filter.CreatedFrom is { } createdFrom) query = query.Where(match => match.CreatedAt >= createdFrom);
+        if (filter.CreatedTo is { } createdTo) query = query.Where(match => match.CreatedAt <= createdTo);
 
         return query;
     }
 
     /// <summary>
-    /// Búsqueda por texto en el código de invitación y en los apodos de los participantes.
+    /// Búsqueda por texto en los apodos de los participantes.
     /// El término se escapa para que se busque de forma literal (ILike es de PostgreSQL).
     /// </summary>
     public static IQueryable<Match> ApplySearch(this IQueryable<Match> query, string? search)
@@ -55,8 +55,7 @@ public static class MatchQueryExtensions
             return query;
 
         var term = $"%{EscapeLike(search.Trim())}%";
-        return query.Where(m =>
-            EF.Functions.ILike(m.JoinCode, term) ||
-            m.Participants.Any(p => EF.Functions.ILike(p.User!.Nickname, term)));
+        return query.Where(match =>
+            match.Participants.Any(participant => EF.Functions.ILike(participant.User!.Nickname, term)));
     }
 }

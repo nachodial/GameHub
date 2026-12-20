@@ -8,21 +8,3 @@ public record MatchConfigurationDetailsResponse(
     string ConfigurationName,
     string Value
 );
-
-public record CreateMatchConfigurationRequest(
-    int MatchId,
-    int GameConfigurationId,
-    string Value
-);
-
-public record ReplaceMatchConfigurationRequest(
-    int MatchId,
-    int GameConfigurationId,
-    string Value
-);
-
-public record UpdateMatchConfigurationRequest(
-    int? MatchId,
-    int? GameConfigurationId,
-    string? Value
-);

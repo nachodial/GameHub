@@ -1,48 +1,50 @@
-using System;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Domain.Entities;
 
 namespace GameHub.Application.Matches.Mappers;
 
-public class MatchMapper
+public static class MatchMapper
 {
-    /// <summary>
-    /// Mapea una partida. El <c>JoinCode</c> es un secreto de invitación: sólo debe
-    /// exponerse a participantes o administradores.
-    /// </summary>
-    public static MatchResponse ToResponse(Match match, bool includeJoinCode = false)
+    public static MatchResponse ToResponse(Match match, int userId)
     {
+        var isPlayer = match.Participants.Any(player => player.UserId == userId && player.IsPlayer);
+        var canInvite = match.IsPending && match.IsOwner(userId);
         return new MatchResponse(
             match.Id,
             match.GameId,
             match.Game?.GameModule ?? string.Empty,
             match.OwnerId,
+            match.CreatorUserId,
+            isPlayer ? match.Revision : null,
+            match.EndReason,
+            match.WinnerSeats,
             match.IsCustomMatch,
             match.Status,
             match.Visibility,
-            includeJoinCode ? match.JoinCode : null,
+            canInvite ? match.JoinCode : null,
             match.CreatedAt,
             match.EndedAt,
             match.Participants
-                .OrderBy(p => p.Type)
-                .ThenBy(p => p.Seat)
-                .Select(p => new ParticipantResponse(
-                    p.Id,
-                    p.UserId,
-                    p.User?.Nickname ?? $"U-{p.UserId}",
-                    p.User?.Avatar,
-                    p.Seat,
-                    p.Type))
+                .OrderBy(participant => participant.Type)
+                .ThenBy(participant => participant.Seat)
+                .Select(participant => new ParticipantResponse(
+                    participant.Id,
+                    participant.UserId,
+                    participant.User?.Nickname ?? $"U-{participant.UserId}",
+                    participant.User?.Avatar,
+                    participant.Seat,
+                    participant.Type,
+                    participant.AbandonedAt))
                 .ToList(),
             match.Configurations
-                .OrderBy(mc => mc.GameConfiguration.Configuration.Order)
-                .ThenBy(mc => mc.GameConfiguration.Configuration.Name)
-                .Select(mc => new MatchConfigurationResponse(
-                    mc.Id,
-                    mc.GameConfigurationId,
-                    mc.GameConfiguration.ConfigId,
-                    mc.GameConfiguration.Configuration.Name,
-                    mc.Value))
+                .OrderBy(setting => setting.GameConfiguration.Configuration.Order)
+                .ThenBy(setting => setting.GameConfiguration.Configuration.Name)
+                .Select(setting => new MatchConfigurationResponse(
+                    setting.Id,
+                    setting.GameConfigurationId,
+                    setting.GameConfiguration.ConfigId,
+                    setting.GameConfiguration.Configuration.Name,
+                    setting.Value))
                 .ToList());
     }
 }
