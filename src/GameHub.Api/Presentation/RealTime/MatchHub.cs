@@ -1,12 +1,13 @@
 namespace GameHub.Presentation.RealTime;
 
 using System.Text.Json;
-using GameHub.Application.Realtime.Contracts;
+using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.Services;
+using GameHub.Application.Realtime;
+using GameHub.Application.Realtime.Contracts;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using GameHub.Infrastructure.Extensions;
-using GameHub.Application.GameEngines;
 using GameHub.Infrastructure.RealTime;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -17,13 +18,12 @@ public class MatchHub(
     GameActionPipeline pipeline,
     IMatchBroadcaster broadcaster,
     AppDbContext context,
-    ILogger<MatchHub> logger
-) : Hub
+    MatchPresence presence,
+    UserConnectionRegistry registry) : Hub
 {
-    private const string MatchIdKey = "matchId";
-
-    private readonly IMatchBroadcaster _broadcaster = broadcaster;
-    private readonly AppDbContext _context = context;
+    private sealed record Subscription(int MatchId, int ParticipantId);
+    private Subscription Current => (Subscription)Context.Items[typeof(Subscription)]!;
+    private int UserId => Context.User!.GetUserId();
 
     public override async Task OnConnectedAsync()
     {
@@ -33,67 +33,91 @@ public class MatchHub(
             return;
         }
 
-        var userId = Context.User?.GetUserId();
-        var isParticipant = await _context.Participants.AnyAsync(participant =>
-            participant.MatchId == matchId && participant.UserId == userId
-            && (participant.Match.Status == MatchStatus.Started || participant.Match.Status == MatchStatus.Finished),
-            Context.ConnectionAborted);
-        if (!isParticipant)
+        var player = await context.Participants
+            .Where(p => p.MatchId == matchId && p.UserId == UserId && p.Type == ParticipantType.Player
+                && ((p.Match.Status == MatchStatus.Started && p.AbandonedAt == null)
+                    || p.Match.Status == MatchStatus.Finished
+                    || (p.Match.Status == MatchStatus.Canceled && p.Match.Revision > 0)))
+            .Select(p => new { p.Id, p.Match.Status })
+            .SingleOrDefaultAsync(Context.ConnectionAborted);
+        if (player is null)
         {
             Context.Abort();
             return;
         }
 
-        Context.Items[MatchIdKey] = matchId;
-        await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeGroups.Match(matchId), Context.ConnectionAborted);
+        var change = player.Status == MatchStatus.Started
+            ? presence.Connect(matchId, player.Id, MatchStatus.Started, Context.ConnectionId)
+            : ConnectionChange.Unchanged;
+        if (change == ConnectionChange.Expired)
+        {
+            Context.Abort();
+            return;
+        }
 
+        Context.Items[typeof(Subscription)] = new Subscription(matchId, player.Id);
+        registry.Add(Context.UserIdentifier!, Context.ConnectionId);
         try
         {
-            await SendSnapshotAsync(matchId, Context.ConnectionAborted);
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Snapshot inicial falló para la partida {MatchId} (conexión {ConnectionId})", matchId, Context.ConnectionId);
-        }
+            var group = RealtimeGroups.Match(matchId);
+            await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
 
-        await base.OnConnectedAsync();
+            // Una salida puede confirmarse entre la primera lectura y la suscripción.
+            if (player.Status == MatchStatus.Started && !await context.Participants.AnyAsync(p =>
+                p.Id == player.Id && (p.AbandonedAt == null || p.Match.Status != MatchStatus.Started), Context.ConnectionAborted))
+            {
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, group);
+                Context.Abort();
+                return;
+            }
+
+            if (change == ConnectionChange.Reconnected)
+                await Clients.OthersInGroup(group).SendAsync("PlayerReconnected", new { matchId, userId = UserId });
+
+            await RequestSnapshot();
+            await base.OnConnectedAsync();
+        }
+        catch
+        {
+            // El transporte puede cortarse mientras se envía el primer estado.
+            await RemoveConnectionAsync();
+            throw;
+        }
     }
 
-    public async Task SendAction(string actionType, JsonElement payload)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        var matchId = (int)Context.Items[MatchIdKey]!;
+        await RemoveConnectionAsync();
+        await base.OnDisconnectedAsync(exception);
+    }
 
-        var match = await _context.Matches
-            .Include(match => match.Configurations)
-            .Include(match => match.Participants)
-            .FirstOrDefaultAsync(match => match.Id == matchId, Context.ConnectionAborted);
+    private async Task RemoveConnectionAsync()
+    {
+        if (Context.Items.Remove(typeof(Subscription), out var value) && value is Subscription player)
+        {
+            var disconnected = presence.Disconnect(player.MatchId, player.ParticipantId, Context.ConnectionId);
+            registry.Remove(Context.UserIdentifier!, Context.ConnectionId);
+            if (disconnected)
+                await Clients.OthersInGroup(RealtimeGroups.Match(player.MatchId))
+                    .SendAsync("PlayerDisconnected", new { player.MatchId, userId = UserId });
+        }
+    }
 
+    public async Task SendAction(string actionType, JsonElement payload, int expectedRevision)
+    {
+        var match = await context.Matches.Include(m => m.Configurations).Include(m => m.Participants)
+            .AsSingleQuery().SingleOrDefaultAsync(m => m.Id == Current.MatchId, Context.ConnectionAborted);
         if (match is null)
         {
-            await _broadcaster.RejectAsync(
-                Context.ConnectionId,
-                RejectionCodes.MatchNotFound,
-                $"No se encontró la partida {matchId}.",
-                Context.ConnectionAborted);
+            await broadcaster.RejectAsync(Context.ConnectionId, RejectionCodes.MatchNotFound,
+                "No se encontró la partida.", Context.ConnectionAborted);
             return;
         }
 
-        await pipeline.ExecuteAsync(match, Context.User!.GetUserId(), Context.ConnectionId, actionType, payload, Context.ConnectionAborted);
+        await pipeline.ExecuteAsync(match, UserId, Context.ConnectionId, expectedRevision,
+            actionType, payload, Context.ConnectionAborted);
     }
 
-    public Task RequestSnapshot() => SendSnapshotAsync((int)Context.Items[MatchIdKey]!, Context.ConnectionAborted);
-
-    private async Task SendSnapshotAsync(int matchId, CancellationToken cancellationToken)
-    {
-        var match = await _context.Matches
-            .Include(match => match.Configurations)
-            .Include(match => match.Participants)
-            .FirstOrDefaultAsync(match => match.Id == matchId, cancellationToken);
-
-        if (match is null || match.Status is MatchStatus.Pending or MatchStatus.Canceled
-            || !match.Participants.Any(player => player.UserId == Context.User!.GetUserId()))
-            return;
-
-        await _broadcaster.SendSnapshotToConnectionAsync(match, Context.ConnectionId, cancellationToken);
-    }
+    public Task RequestSnapshot()
+        => broadcaster.SendSnapshotToConnectionAsync(Current.MatchId, UserId, Context.ConnectionId, Context.ConnectionAborted);
 }

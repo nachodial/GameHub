@@ -19,5 +19,5 @@ public interface IMatchBroadcaster
     Task RejectAsync(string connectionId, string code, string message, CancellationToken ct);
 
     /// <summary>Emite <c>StateUpdated</c> solo a la conexión indicada (snapshot push/pull).</summary>
-    Task SendSnapshotToConnectionAsync(Match match, string connectionId, CancellationToken ct);
+    Task SendSnapshotToConnectionAsync(int matchId, int userId, string connectionId, CancellationToken ct);
 }

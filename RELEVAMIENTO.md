@@ -2,6 +2,8 @@
 
 19 de diciembre de 2026 · Base `ec1f941` y cambios locales preexistentes en los dos `.csproj` · .NET SDK 10.0.405
 
+> **Documento histórico.** Los hallazgos y las líneas de código corresponden a la base indicada arriba. Las etapas 1 a 3 resolvieron los bloqueos de inicio y activación del hub, aislaron las bases de prueba e incorporaron la recuperación con clientes reales. Las decisiones vigentes están en [REFINAMIENTO.md](REFINAMIENTO.md), el contrato en [docs/partidas.md](docs/partidas.md) y el trabajo pendiente en [TODO.md](TODO.md).
+
 ## Decisiones confirmadas durante el relevamiento
 
 - **Primer hito** — 4 en línea 1 vs. 1 con invitados y reconexión. La conversión a cuenta debe conservar la identidad. Equipos y ejecución externa quedan fuera de este primer recorrido.

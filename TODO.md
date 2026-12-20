@@ -1,17 +1,22 @@
-# TODO
+# Trabajo pendiente
 
-- [ ] tests: proyecto `tests/GameHub.Api.Tests` en GameHub.slnx con unitarias de TryApplySort/PageRequestValidator e integración (página fuera de rango, pageSize > MaxPageSize, visibilidad privada, orden estable entre páginas)
-  > Actualizar la expectativa de visibilidad: las partidas privadas ahora se listan para todos; el `JoinCode` no debe exponerse a quien no participa.
-- [ ] revisar cómo Scalar/OpenAPI expone los parámetros de `[AsParameters]` en los listados
-- [ ] modelar invitación y friendship entre users (no necesario para mvp)
+El [refinamiento](REFINAMIENTO.md) reúne las decisiones de las tres etapas. Los puntos de revisión siguientes requieren comprobación antes de elegir una solución.
 
-## Matchmaking
+## Partidas y concurrencia
 
-- [ ] agregar `ImageUrl` opcional a `Game` (y usarlo en el catálogo del frontend cuando exista)
-- [ ] validar los seats al unirse de forma atómica para que dos joins concurrentes no se pisen. Hoy se chequea en memoria y el índice único `(MatchId, Seat)` puede devolver un 500.
-- [ ] revisar partidas con `Game.MaxPlayers == null`: no tienen máximo, por lo que nunca se llenan y deben iniciarse manualmente. Definir flujo de inicio y comportamiento en la lista de partidas abiertas.
-- [ ] definir cómo pasa una partida de `Pending` a `Started` (hoy sólo un admin puede hacerlo por `PATCH /api/matches/{id}`) y quién puede iniciarla.
-- [ ] Obligar que una partida privada tenga contraseña
-- [ ] Agregar ratelimiting a los joins de matches
+- [ ] Prioridad baja. Forzar dos confirmaciones seguidas y ejecutar `MatchPresence.Update` en orden inverso. Verificar que se conserven la fase, los participantes y las conexiones vigentes.
+- [ ] Revisar el efecto de `ChangeTracker.Clear()` en el contexto compartido de `MatchBroadcaster` y el costo de releer el tablero después de cada jugada.
+- [ ] Evaluar el envío de `ConnectedUsersCountUpdated` mientras se mantiene el semáforo de presencia global.
+- [ ] Definir qué cambios de catálogo requieren aumentar `Game.Version` y quién lo hace. Mantener separada la compatibilidad del motor.
 
-- ForfeitAsync() no sirve, actualmente en una partida por equipos de 2 vs 2, si un jugador abandona pone como que los otros TRES jugadores ganaron. el flujo actual solo serviría en 1vs1.
+## API y operación
+
+- [ ] Cubrir ordenamiento, paginación estable, página fuera de rango y límites de tamaño. Revisar los parámetros de `[AsParameters]` en Scalar y OpenAPI.
+- [ ] Medir el costo del listado de partidas y revisar la consistencia de los errores HTTP.
+- [ ] Revisar los [pendientes de identidad y sesiones](src/GameHub.Api/Application/Auth/TODO.md) y los límites de solicitudes de ingreso a salas.
+- [ ] Verificar publicación Release y construcción de la imagen con la licencia de ImageSharp. Comprobar la persistencia de avatares al recrear el contenedor.
+- [ ] Revisar los comandos CLI incompletos.
+
+## A futuro
+
+Los criterios de [modelado futuro](REFINAMIENTO.md#9-criterios-para-el-modelado-futuro) incluyen tiempos de juego, propiedad, historial de acciones y motivos de abandono. También quedan fuera de la entrega actual las amistades, los equipos y la imagen opcional del juego.

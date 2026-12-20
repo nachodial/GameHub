@@ -2,6 +2,7 @@ namespace GameHub.Application.GameEngines;
 
 using System.Text.Json;
 using GameHub.Application.Matches.Services;
+using GameHub.Application.Realtime;
 using GameHub.Application.Realtime.Contracts;
 using GameHub.Domain.Entities;
 using GameHub.Infrastructure.Data;
@@ -11,12 +12,14 @@ public sealed class GameActionPipeline(
     AppDbContext context,
     IServiceProvider serviceProvider,
     IMatchBroadcaster broadcaster,
+    MatchPresence presence,
     ILogger<GameActionPipeline> logger)
 {
     public async Task ExecuteAsync(
         Match match,
         int userId,
         string connectionId,
+        int expectedRevision,
         string actionType,
         JsonElement payload,
         CancellationToken cancellationToken)
@@ -25,6 +28,12 @@ public sealed class GameActionPipeline(
         if (caller is null)
         {
             await broadcaster.RejectAsync(connectionId, RejectionCodes.NotParticipant, "No participás de esta partida.", cancellationToken);
+            return;
+        }
+
+        if (caller.IsPlayer && (!caller.HasAbandoned || match.IsClosed) && match.Revision != expectedRevision)
+        {
+            await RejectConflictAsync(match.Id, userId, connectionId, cancellationToken);
             return;
         }
 
@@ -85,10 +94,12 @@ public sealed class GameActionPipeline(
         catch (DbUpdateConcurrencyException)
         {
             context.ChangeTracker.Clear();
-            await broadcaster.RejectAsync(connectionId, RejectionCodes.Conflict,
-                "La partida cambió mientras jugabas. Resincronizate.", cancellationToken);
+            await RejectConflictAsync(match.Id, userId, connectionId, cancellationToken);
             return;
         }
+
+        if (match.IsClosed)
+            presence.Remove(match.Id);
 
         using var notificationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
@@ -101,5 +112,12 @@ public sealed class GameActionPipeline(
         {
             logger.LogWarning(exception, "Falló el envío de la revisión {Revision} de la partida {MatchId}", match.Revision, match.Id);
         }
+    }
+
+    private async Task RejectConflictAsync(int matchId, int userId, string connectionId, CancellationToken ct)
+    {
+        await broadcaster.RejectAsync(connectionId, RejectionCodes.Conflict,
+            "La partida cambió mientras jugabas. Resincronizate.", ct);
+        await broadcaster.SendSnapshotToConnectionAsync(matchId, userId, connectionId, ct);
     }
 }

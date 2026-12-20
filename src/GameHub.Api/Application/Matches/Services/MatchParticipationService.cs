@@ -1,6 +1,5 @@
 namespace GameHub.Application.Matches.Services;
 
-using GameHub.Application.Common.Interfaces;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Domain.Entities;
@@ -13,7 +12,6 @@ public sealed class MatchParticipationService(
     AppDbContext context,
     MatchLifecycleService lifecycle,
     IServiceProvider serviceProvider,
-    IMatchGroupManager groupManager,
     IPasswordHasher<Game> passwordHasher)
 {
     public Task<MatchOperationResult> JoinByIdAsync(
@@ -86,8 +84,6 @@ public sealed class MatchParticipationService(
             return await lifecycle.AbandonMatchAsync(match, participant, transaction, cancellationToken);
 
         match.RemoveParticipant(participant);
-        var result = await lifecycle.CommitMatchAsync(match, userId, transaction, cancellationToken);
-        await groupManager.RemoveUserFromMatchAsync(userId, matchId);
-        return result;
+        return await lifecycle.CommitMatchAsync(match, userId, transaction, cancellationToken, removedUsers: [userId]);
     }
 }

@@ -16,7 +16,7 @@ public sealed class FakeMatchBroadcaster : IMatchBroadcaster
     public List<Match> StateBroadcasts { get; } = [];
     public List<Match> EndedBroadcasts { get; } = [];
     public List<(string ConnectionId, string Code, string Message)> Rejections { get; } = [];
-    public List<(Match Match, string ConnectionId)> Snapshots { get; } = [];
+    public List<(int MatchId, string ConnectionId)> Snapshots { get; } = [];
 
     public Task BroadcastStateAsync(Match match, CancellationToken ct)
     {
@@ -36,9 +36,9 @@ public sealed class FakeMatchBroadcaster : IMatchBroadcaster
         return Task.CompletedTask;
     }
 
-    public Task SendSnapshotToConnectionAsync(Match match, string connectionId, CancellationToken ct)
+    public Task SendSnapshotToConnectionAsync(int matchId, int userId, string connectionId, CancellationToken ct)
     {
-        Snapshots.Add((match, connectionId));
+        Snapshots.Add((matchId, connectionId));
         return Task.CompletedTask;
     }
 }

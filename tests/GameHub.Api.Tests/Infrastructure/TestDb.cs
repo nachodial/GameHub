@@ -34,6 +34,8 @@ public sealed class TestDb : IAsyncDisposable
         }
     }
 
+    public string ConnectionString => new NpgsqlConnectionStringBuilder(_server) { Database = _databaseName }.ConnectionString;
+
     public AppDbContext NewContext() => new(
         new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_dataSource).Options);
 

@@ -1,8 +1,8 @@
 # GameHub · Refinamiento de la primera entrega
 
-**Estado del refinamiento** — Etapas 1 y 2 implementadas. La sección 8 incorpora las decisiones del 20 de diciembre de 2026.
+**Estado del refinamiento** — Etapas 1, 2 y 3 implementadas. La sección 8 describe los motores y la recuperación. La sección 9 recoge criterios para cambios futuros.
 
-**Pendiente** — Etapa 3 de sincronización y recuperación. El recorrido de referencia es 4 en línea 1 contra 1 con invitados.
+El recorrido de referencia es 4 en línea 1 contra 1 con invitados. El [contrato para clientes](docs/partidas.md) incluye la sincronización y la recuperación.
 
 Este documento consolida las respuestas del usuario. Para el alcance de esta entrega, las aclaraciones finales prevalecen sobre las propuestas de [RELEVAMIENTO.md](RELEVAMIENTO.md). En particular, **un fallo del motor conserva la plaza** y **al iniciar se invalida el enlace incluso para los miembros**.
 
@@ -42,7 +42,7 @@ Este documento consolida las respuestas del usuario. Para el alcance de esta ent
 | `Started` | Jugar | Validar jugador, asiento, turno y acción. Guardar tablero, revisión y eventual resultado juntos. |
 | `Started` | Salir como jugador | Registrar `Participant.AbandonedAt` y conservar el asiento histórico. El motor decide si sigue la partida. En 4 en línea finaliza por `Abandoned` y gana el rival. |
 | `Started` | Cancelar | Solo administrador. Cerrar sin ganador. El dueño que sale como jugador abandona. |
-| `Pending` o `Started` | Perder conexión o cerrar la última pestaña | Conservar plaza y propiedad sin vencimiento en esta etapa. |
+| `Pending` o `Started` | Perder conexión o cerrar la última pestaña | En la etapa 1 se conservaba la plaza indefinidamente. Desde la etapa 3 rigen los plazos de la sección 8. |
 | `Finished` o `Canceled` | Repetir operaciones | Estados terminales. Nunca reabrir, duplicar el cierre ni sobrescribir un resultado confirmado. |
 
 **Salida única.** El servidor aplica el estado vigente cuando procesa la operación. Si el inicio se confirma antes que una salida enviada desde el lobby, la salida cuenta como abandono. Si la salida se confirma primero, el inicio debe revalidar los jugadores presentes. Documentar esta consecuencia para el cliente.
@@ -84,7 +84,7 @@ Un administrador que participa tiene los mismos derechos de jugador o dueño que
 4. Usar concurrencia optimista para jugadas. Mantener la revisión de juego independiente de los cambios de sala. Una acción válida incrementa una vez la revisión, incluida una jugada ganadora. Un rechazo no modifica tablero ni revisión.
 5. Registrar cada abandono una sola vez por participante. Si el juego sigue, incrementar la revisión y bloquear nuevas jugadas de quien abandonó. Coordinar jugada, abandono y cancelación para que solo prevalezca un cierre. En conflicto, descartar cambios locales fallidos y volver a evaluar sobre datos confirmados. No deducir éxito de una entidad modificada en memoria.
 6. Corregir la activación de `MatchHub` usando el registro existente de `IMatchBroadcaster`. Integrar fin normal, abandono y cancelación con el ciclo común. Emitir los eventos actuales correspondientes **después de confirmar**. Una transacción revertida no publica efectos y una operación repetida no duplica eventos.
-7. Probar el flujo actual en los servicios y adaptadores. El rediseño del protocolo y la prueba completa de clientes HTTP y SignalR corresponden a la etapa 3.
+7. Probar el flujo actual en los servicios y adaptadores. La etapa 3 agregó el protocolo de recuperación y las pruebas con clientes HTTP y SignalR reales.
 
 ## 6. Auth · Excepción incluida en la etapa 1
 
@@ -94,19 +94,16 @@ Cubrir token vencido o revocado, fallo al guardar el reemplazo y la interacción
 
 ## 7. Criterios de aceptación de la etapa 1
 
-**Condición de cierre acordada** — Pruebas unitarias y de integración con PostgreSQL. Antes de ejecutar la suite de base de datos, corregir el aislamiento de [TestDb](tests/GameHub.Api.Tests/Infrastructure/TestDb.cs) descrito en T01. Verificar los resultados concurrentes desde otro contexto de EF Core.
+La etapa 1 se verificó con pruebas unitarias y PostgreSQL. La siguiente tabla agrupa los criterios originales por cobertura. La etapa 3 agregó las [pruebas con clientes reales](tests/GameHub.Api.Tests/Integration/RealtimeTests.cs). La publicación Release y la imagen Docker se verifican por separado.
 
-- [ ] Crear dos bases descartables de prueba. Limpiar una sin interrumpir conexiones de la otra. Evitar limpiar pools ajenos o actuar sobre la base administrativa. Validar las migraciones elegidas en una base vacía.
-- [ ] A crea una privada en el asiento 2. B entra sin asiento por código, recibe el 1 y comienza. Repetir por id conserva el estado. El código deja de servir para ambos. Probar también ingreso por contraseña correcta e incorrecta.
-- [ ] Rechazar asiento inválido, ocupado, espectador, sala inexistente y motor no disponible al crear. Permitir al mismo jugador participar en otras salas.
-- [ ] Con una definición de prueba de mínimo 2 y máximo 3, solo el dueño inicia con dos. Hacer competir inicio manual y tercer ingreso. Verificar una única instancia, composición coherente y revisión 1. Cubrir máximo nulo y sala completa al crear.
-- [ ] Simular fallo del motor tras agregar al último jugador. Verificar el aviso HTTP y SignalR. Consultar desde otro contexto y comprobar plaza, estado pendiente, ausencia de error persistido y ausencia de instancia parcial. El dueño puede reintentar con éxito una sola inicialización.
-- [ ] Hacer competir dos ingresos por la misma plaza, ingreso contra cancelación e inicio contra salida. Validar el resultado según el orden confirmado, incluida la rendición si el inicio ganó.
-- [ ] Verificar sucesión por orden de ingreso, permanencia del creador y origen, rotación del código, cancelación sin jugadores y conservación de plaza tras desconexión.
-- [ ] Comprobar permisos de inicio, cancelación, código, detalle y consultas. Verificar que no queden escrituras administrativas que eludan estas reglas.
-- [ ] Comprobar activación del hub, jugada válida en revisión 2, rechazo sin mutación, victoria, empate, abandono y cancelación. Simular jugadas concurrentes y cierre contra jugada. Verificar resultado único, historial y notificaciones posteriores al guardado.
-- [ ] Lanzar dos refresh simultáneos con la misma cookie y comprobar un éxito, un 401 sin alterar la cookie y un solo reemplazo válido. Si falla el guardado, no emitir cookie ni dejar un consumo parcial.
-- [ ] Documentar cambios incompatibles, estrategia de migraciones, pruebas ejecutadas y limitaciones. El recorrido extremo a extremo de HTTP y SignalR, Release y la imagen Docker quedan fuera de la condición de cierre.
+| Área | Comprobaciones |
+|---|---|
+| Aislamiento | [TestDb](tests/GameHub.Api.Tests/Infrastructure/TestDb.cs) crea y migra bases descartables. La limpieza de una base conserva las conexiones de la otra. |
+| Admisión | [MatchFlowTests](tests/GameHub.Api.Tests/Integration/MatchFlowTests.cs) cubre privadas, ingreso por código o contraseña, asientos, permisos, reingreso y caducidad de la invitación. |
+| Inicio y concurrencia | Inicio manual y automático, límites de jugadores, fallo de inicialización con plaza conservada, reintento y competencia entre ingresos, inicio, salida y cancelación. |
+| Propiedad y cierre | Sucesión, rotación del código, cancelación de salas vacías, revisión y resultado ante jugadas, abandonos y cierres concurrentes. |
+| Sesión | [RefreshTokenTests](tests/GameHub.Api.Tests/Integration/RefreshTokenTests.cs) cubre rotación concurrente, vencimiento, reversión ante fallo, logout e identidad del invitado al registrarse. |
+| Contrato | [Partidas](docs/partidas.md) detalla operaciones, permisos, eventos, cambios incompatibles y migraciones. |
 
 ## 8. Motores y sincronización
 
@@ -122,20 +119,38 @@ Cubrir token vencido o revocado, fallo al guardar el reemplazo y la interacción
 - El adaptador del juego conserva el acceso a EF Core. Cada motor decide turnos, acciones, resultados y consecuencias de abandono. La aplicación gestiona transacciones, revisiones y notificaciones.
 - Los juegos solo admiten configuraciones de ámbito `Match`. Para cada una se valida el valor enviado o, en su ausencia, el predeterminado. Si faltan ambos, se rechaza una obligatoria y se omite una opcional. Un valor explícito inválido siempre se rechaza. El motor puede validar combinaciones antes del primer guardado.
 - Conservar módulo, ambas versiones, cupos, duración y valores efectivos. Para cada valor guardar identificadores de origen, nombre técnico, etiqueta, tipo y orden. En `Select` conservar el ID como texto y guardar además nombre técnico y etiqueta de la opción elegida. Editar o desvincular configuraciones solo afecta a salas nuevas.
-- Quedan fuera los vencimientos, equipos, otros juegos y ejecución externa. El [contrato y las notas de migración](readme.md) describen el comportamiento de la API.
+- La etapa 2 dejó los plazos de desconexión para la etapa 3. Equipos, otros juegos y ejecución externa siguen fuera del alcance. El [contrato y las notas de migración](docs/partidas.md) describen el comportamiento de la API.
 
 ### Etapa 3 · Sincronización y recuperación
 
-**Decisión confirmada** — Una instancia de API, dos hubs y estado completo por revisión, recuperable desde PostgreSQL ante pérdida de eventos. Diseñar plazos de desconexión distintos para sala pendiente y juego iniciado. Duraciones y consecuencias aún por definir.
+**Decisiones de la etapa 3** — Una instancia de API, dos hubs y estado completo por revisión recuperable desde PostgreSQL. Los avisos son transitorios. Quedan fuera la distribución entre instancias, la entrega durable y el vencimiento por duración máxima de la partida.
 
-Diseño propuesto para desarrollar después de la etapa 1
+#### Plazos de desconexión
 
-- Mantener `/hubs/realtime` para sala y presencia y `/hubs/game` para jugadas y estado. Revalidar permisos de lectura y retirar conexiones de ambos hubs al perder acceso, incluidas varias pestañas.
-- Reconectar, volver a suscribirse y recuperar una lectura coherente de tablero, revisión, turnos y resultado. Ignorar revisiones antiguas y solicitar estado ante pérdida o conflicto. Evitar repetir jugadas de resultado desconocido.
-- Probar con dos clientes autenticados reales el recorrido HTTP y SignalR, incluida la reconexión después de una jugada y después del cierre. La distribución entre instancias y la entrega durable de eventos quedan fuera del diseño elegido.
+- Contar por jugador y partida. En espera vale cualquier suscripción a esa sala en `/hubs/realtime`. En juego solo cuenta una conexión a ese tablero en `/hubs/game`. Otra pestaña o dispositivo del mismo usuario puede mantener la presencia. Avisar la desconexión y el regreso sin publicar el plazo.
+- En espera reservar la plaza **2 minutos** desde la creación, el ingreso o la pérdida de la última suscripción. Pasado ese mínimo, la plaza sigue ocupada hasta que se procesa la salida. Si el jugador vuelve antes, conserva su lugar. Si el juego comienza antes, recibe el plazo completo de juego. Al retirar la plaza se aplica la sucesión, rotación de código o cancelación habitual.
+- Al iniciar dar a todos **60 segundos** para abrir el tablero. Al perder la última conexión al juego vuelve a correr ese plazo. Se puede seguir jugando durante la espera. Desde el instante del vencimiento se rechaza la reconexión al tablero en curso, aunque el proceso periódico aún no haya actuado. El motor decide las consecuencias de un abandono individual.
+- Si todos están desconectados en juego, esperar hasta el último vencimiento y cancelar sin ganador si nadie vuelve. Quien agotó su plazo ya no puede retomar. Si alguien vuelve a tiempo se respetan los plazos originales de los demás.
+- El proceso revisa las partidas cada **10 segundos**. El intervalo y ambos plazos son configurables. Los vencimientos se guardan en memoria. Al reiniciar la API se da un plazo completo a cada jugador de sala pendiente o partida en curso. Una salida explícita sigue siendo inmediata.
 
-## 9. Margen de implementación
+#### Sincronización y permisos
 
-Quedan a criterio técnico los nombres finales de rutas y DTO, el almacenamiento del orden de ingreso, el mecanismo para deshacer una inicialización parcial y la estrategia de migraciones. Documentar las decisiones al implementar. Como punto de partida, evaluar `POST /api/matches/{id}/start` y `POST /api/matches/{id}/cancel` y conservar una sola operación de salida.
+- Al salir de una sala o abandonar una partida que continúa, retirar al usuario de ambos grupos en todas sus pestañas. El jugador que abandonó conserva el detalle público y recupera acceso al tablero cuando termina la partida.
+- Si se cancela una partida iniciada, conservar el último tablero en modo lectura, sin turnos ni ganadores. Una sala cancelada antes de iniciar carece de tablero.
+- Exigir la revisión vista por el jugador en `SendAction`. Ante conflicto, rechazar y enviar el estado vigente solo a esa conexión. Recuperar una lectura coherente de tablero, revisión, turnos y resultado. Ignorar revisiones antiguas y evitar repetir jugadas de resultado desconocido.
+- Verificar con clientes HTTP y SignalR reales y PostgreSQL el recorrido de dos invitados hasta victoria, reconexión después de una jugada y tras el cierre, empate, abandono, cancelación, conflictos, permisos, varias pestañas y vencimientos.
 
-Referencias de diagnóstico en [RELEVAMIENTO.md](RELEVAMIENTO.md) — M01–M08 para partidas, I01–I03 para acceso, A02 para rotación, T01–T02 para pruebas, C01–C04 para motores y R01–R05 para tiempo real.
+## 9. Criterios para el modelado futuro
+
+Estas decisiones orientan el diseño posterior. El contrato vigente se describe en [Partidas](docs/partidas.md).
+
+| Concepto | Estado actual | Criterio futuro |
+|---|---|---|
+| Duración | Se copia `Game.MaxDuration` al crear la sala. El valor no dispara ningún cierre. | Descartar el límite global como regla de plataforma. Evaluar más adelante una duración opcional por partida o un cierre por inactividad. |
+| Turno e inactividad | El plazo de desconexión solo mide ausencia de conexión. | El juego y su configuración determinarán si hay límite para pensar. Una partida de ajedrez podría admitir un minuto por turno o tiempo libre. |
+| Creador y dueño | `CreatorUserId` conserva el origen. En espera se transfiere `OwnerId`. En juego, registrar un abandono no transfiere la propiedad. | Conservar al creador como dato histórico. Si la partida continúa, solo importa el dueño vigente. Queda por definir la sucesión cuando abandona durante el juego. |
+| Acciones | Se recupera el estado completo por revisión. | Cada motor decidirá si necesita conservar acciones individuales. |
+| Abandono | La salida explícita en juego y el vencimiento individual pasan por el mismo flujo y registran `AbandonedAt`. | Distinguir la causa voluntaria de la desconexión para poder aplicar penalizaciones diferentes. No hay penalizaciones definidas. |
+| Catálogo | Es el conjunto de juegos publicados y sus definiciones administrables, como cupos y configuraciones. `Game.Version` identifica la revisión declarada. Los cambios de definición no la incrementan automáticamente. | La orientación inicial es aumentar la versión ante cambios significativos. Falta precisar qué se considera menor y cómo se incrementa. `EngineVersion` identifica la compatibilidad de las reglas ejecutables. |
+
+Los [pendientes de revisión](TODO.md) se mantienen separados de los hallazgos históricos del [relevamiento](RELEVAMIENTO.md).

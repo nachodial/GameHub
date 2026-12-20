@@ -8,6 +8,7 @@ using GameHub.Application.GameEngines.ConnectFour;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Application.Matches.Queries;
 using GameHub.Application.Matches.Services;
+using GameHub.Application.Realtime;
 using GameHub.Domain.Constants;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
@@ -23,6 +24,7 @@ public partial class MatchFlowTests : IAsyncLifetime
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private static readonly JoinMatchRequest JoinPlayer = new(null, null, ParticipantType.Player);
+    private readonly ManualClock _clock = new();
     private TestDb _database = null!;
     private ServiceProvider _services = null!;
     private readonly ConcurrentQueue<(string EventName, MatchStatus Status)> _notifications = new();
@@ -40,6 +42,7 @@ public partial class MatchFlowTests : IAsyncLifetime
         services.AddLogging();
         services.AddScoped(_ => _database.NewContext());
         services.SetupWebSocket().AddGameConnectionHandlers().AddApplicationServices();
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddSingleton<IRealtimeNotifier>(new RecordingNotifier(_database, _notifications, _startFailures));
         services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 1), (provider, _) => new FakeInternalGame
         {
@@ -74,6 +77,48 @@ public partial class MatchFlowTests : IAsyncLifetime
     {
         await _services.DisposeAsync();
         await _database.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Reconnect_AfterLobbyDeadlineBeforeCleanup_KeepsSeatButGameDeadlineIsStrict()
+    {
+        var room = await CreateRoomAsync();
+        var presence = _services.GetRequiredService<MatchPresence>();
+        var owner = Assert.Single(room.Participants);
+        presence.Connect(room.Id, owner.Id, MatchStatus.Pending, "first");
+        Assert.True(presence.Disconnect(room.Id, owner.Id, "first"));
+        _clock.Advance(121);
+        Assert.Contains(room.Id, presence.GetDueMatchIds());
+
+        Assert.Equal(ConnectionChange.Reconnected,
+            presence.Connect(room.Id, owner.Id, MatchStatus.Pending, "second"));
+        Assert.Empty(presence.GetDueMatchIds());
+        await using var scope = _services.CreateAsyncScope();
+        var lifecycle = scope.ServiceProvider.GetRequiredService<MatchLifecycleService>();
+        await lifecycle.ExpireDisconnectedAsync(room.Id, Cancellation);
+
+        var started = (await JoinRoomAsync(room.Id, _secondId)).Response!;
+        Assert.Equal(MatchStatus.Started, started.Status);
+        Assert.Equal(owner.Id, started.OwnerId);
+        _clock.Advance(60);
+        Assert.Equal(ConnectionChange.Expired,
+            presence.Connect(room.Id, owner.Id, MatchStatus.Started, "board"));
+    }
+
+    [Fact]
+    public async Task Join_WhenPendingDeadlinePassedBeforeCleanup_StartsWithFreshGameDeadline()
+    {
+        var room = await CreateRoomAsync();
+        _clock.Advance(121);
+        var presence = _services.GetRequiredService<MatchPresence>();
+        Assert.Contains(room.Id, presence.GetDueMatchIds());
+
+        var started = (await JoinRoomAsync(room.Id, _secondId)).Response!;
+        Assert.Equal(MatchStatus.Started, started.Status);
+        Assert.Empty(presence.GetDueMatchIds());
+        _clock.Advance(59);
+        Assert.Equal(ConnectionChange.Unchanged,
+            presence.Connect(room.Id, Assert.Single(room.Participants).Id, MatchStatus.Started, "board"));
     }
 
     private async Task SetGameAsync(int minimum, int? maximum, string module = "test")
@@ -191,6 +236,7 @@ public partial class MatchFlowTests : IAsyncLifetime
         services.AddLogging();
         services.AddScoped(_ => _database.NewContext());
         services.SetupWebSocket().AddGameConnectionHandlers().AddApplicationServices();
+        services.AddSingleton<TimeProvider>(_clock);
         services.AddSingleton<IRealtimeNotifier>(new RecordingNotifier(_database, _notifications, _startFailures));
         services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 2), (_, _) => new FakeInternalGame());
         await using var deployment = services.BuildServiceProvider();
@@ -422,7 +468,7 @@ public partial class MatchFlowTests : IAsyncLifetime
 
         var firstExit = (await LeaveRoomAsync(room.Id, _secondId)).Response!;
         Assert.Equal(MatchStatus.Started, firstExit.Status);
-        Assert.Equal(2, firstExit.Revision);
+        Assert.Null(firstExit.Revision);
         Assert.Null(firstExit.EndedAt);
         Assert.Null(firstExit.EndReason);
         Assert.Empty(firstExit.WinnerSeats);
@@ -439,7 +485,7 @@ public partial class MatchFlowTests : IAsyncLifetime
 
         var notificationCount = _notifications.Count;
         var repeatedExit = (await LeaveRoomAsync(room.Id, _secondId)).Response!;
-        Assert.Equal(2, repeatedExit.Revision);
+        Assert.Null(repeatedExit.Revision);
         Assert.Equal(notificationCount, _notifications.Count);
         var departureTime = repeatedExit.Participants.Single(player => player.UserId == _secondId).AbandonedAt;
         Assert.NotNull(departureTime);
@@ -529,7 +575,7 @@ public partial class MatchFlowTests : IAsyncLifetime
         var before = await context.Matches.Include(item => item.Game).Include(item => item.Participants).SingleAsync(Cancellation);
         var pipeline = scope.ServiceProvider.GetRequiredService<GameActionPipeline>();
         await LeaveRoomAsync(room.Id, _ownerId);
-        await pipeline.ExecuteAsync(before, _secondId, "connection", "PlacePiece", JsonSerializer.SerializeToElement(new { column = 2 }), Cancellation);
+        await pipeline.ExecuteAsync(before, _secondId, "connection", before.Revision, "PlacePiece", JsonSerializer.SerializeToElement(new { column = 2 }), Cancellation);
         await using var verification = _database.NewContext();
         var final = await verification.Matches.Include(item => item.Participants).SingleAsync(Cancellation);
         Assert.Equal(MatchEndReason.Abandoned, final.EndReason);
@@ -547,7 +593,7 @@ public partial class MatchFlowTests : IAsyncLifetime
         var match = await context.Matches.Include(item => item.Game).Include(item => item.Participants)
             .SingleAsync(item => item.Id == matchId, Cancellation);
         var pipeline = scope.ServiceProvider.GetRequiredService<GameActionPipeline>();
-        await pipeline.ExecuteAsync(match, userId, "connection", "PlacePiece", JsonSerializer.SerializeToElement(new { column }), Cancellation);
+        await pipeline.ExecuteAsync(match, userId, "connection", match.Revision, "PlacePiece", JsonSerializer.SerializeToElement(new { column }), Cancellation);
     }
 
     [Fact]

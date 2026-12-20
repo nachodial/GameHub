@@ -7,7 +7,8 @@ public static class MatchMapper
 {
     public static MatchResponse ToResponse(Match match, int userId)
     {
-        var isPlayer = match.Participants.Any(player => player.UserId == userId && player.IsPlayer);
+        var isPlayer = match.Participants.Any(player => player.UserId == userId && player.IsPlayer
+            && (match.IsClosed || !player.HasAbandoned));
         var canInvite = match.IsPending && match.IsOwner(userId);
         return new MatchResponse(
             match.Id,

@@ -2,6 +2,8 @@ namespace GameHub.Tests.Unit;
 using GameHub.Domain.Matches;
 
 using System.Text.Json;
+using GameHub.Application.Realtime;
+using Microsoft.Extensions.Options;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Realtime.Contracts;
 using GameHub.Application.Realtime.DTOs;
@@ -24,6 +26,7 @@ public class GameActionPipelineTests : IAsyncLifetime
     private const string Module = "fake";
 
     private TestDb _db = null!;
+    private readonly MatchPresence _presence = new(TimeProvider.System, Options.Create(new DisconnectOptions()));
     private FakeMatchBroadcaster _broadcaster = null!;
     private AppDbContext _context = null!;
     private Match _match = null!;
@@ -96,12 +99,14 @@ public class GameActionPipelineTests : IAsyncLifetime
             pipelineContext,
             serviceProvider,
             _broadcaster,
+            _presence,
             NullLogger<GameActionPipeline>.Instance);
 
         await pipeline.ExecuteAsync(
             match,
             caller.Id,
             ConnId,
+            match.Revision,
             "X",
             payload ?? default(JsonElement),
             default);
@@ -241,9 +246,9 @@ public class GameActionPipelineTests : IAsyncLifetime
             .Include(m => m.Participants)
             .FirstAsync(m => m.Id == _match.Id);
 
-        var pipeline = new GameActionPipeline(pipelineContext, serviceProvider, _broadcaster, NullLogger<GameActionPipeline>.Instance);
+        var pipeline = new GameActionPipeline(pipelineContext, serviceProvider, _broadcaster, _presence, NullLogger<GameActionPipeline>.Instance);
 
-        await pipeline.ExecuteAsync(match, _participants[0].UserId, ConnId, "X", default(JsonElement), default);
+        await pipeline.ExecuteAsync(match, _participants[0].UserId, ConnId, match.Revision, "X", default(JsonElement), default);
 
         Assert.Equal(RejectionCodes.GameUnavailable, Assert.Single(_broadcaster.Rejections).Code);
         Assert.Equal(1, match.Revision);
