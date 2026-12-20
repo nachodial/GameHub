@@ -66,5 +66,6 @@ Las pruebas de integración necesitan PostgreSQL local en ejecución y permisos 
 
 ## Documentación
 
+- [Decisiones de diseño](docs/decisiones.md)
 - [Partidas e integración con clientes](docs/partidas.md)
 - [Despliegue con Docker Compose](docs/despliegue.md)

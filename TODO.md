@@ -1,6 +1,6 @@
 # Trabajo pendiente
 
-El [refinamiento](REFINAMIENTO.md) reúne las decisiones de las tres etapas. Los puntos de revisión siguientes requieren comprobación antes de elegir una solución.
+Las [decisiones de diseño](docs/decisiones.md) explican las reglas vigentes y los criterios para cambios futuros.
 
 ## Partidas y concurrencia
 
@@ -11,12 +11,16 @@ El [refinamiento](REFINAMIENTO.md) reúne las decisiones de las tres etapas. Los
 
 ## API y operación
 
-- [ ] Cubrir ordenamiento, paginación estable, página fuera de rango y límites de tamaño. Revisar los parámetros de `[AsParameters]` en Scalar y OpenAPI.
+- [ ] Evitar el desbordamiento de `(page - 1) * pageSize` en `ToPagedAsync`. Probar orden estable, empates, páginas fuera de rango y límites de tamaño.
+- [ ] Revisar parámetros de `[AsParameters]` y autorización de rutas anónimas en Scalar y OpenAPI. Comprobar el registro de validadores de solicitudes.
 - [ ] Medir el costo del listado de partidas y revisar la consistencia de los errores HTTP.
 - [ ] Revisar los [pendientes de identidad y sesiones](src/GameHub.Api/Application/Auth/TODO.md) y los límites de solicitudes de ingreso a salas.
 - [ ] Verificar publicación Release y construcción de la imagen con la licencia de ImageSharp. Comprobar la persistencia de avatares al recrear el contenedor.
+- [ ] Verificar cómo aprovisionar el catálogo y el administrador en una base nueva de producción. Probar las migraciones con una copia representativa y definir la presentación de finales históricos sin resultado registrado.
+- [ ] Evaluar una comprobación de disponibilidad de dependencias separada de `/health`.
+- [ ] Separar en CI las pruebas que requieren PostgreSQL, incluidas `ConnectFourGameTests` y `GameActionPipelineTests`.
 - [ ] Revisar los comandos CLI incompletos.
 
 ## A futuro
 
-Los criterios de [modelado futuro](REFINAMIENTO.md#9-criterios-para-el-modelado-futuro) incluyen tiempos de juego, propiedad, historial de acciones y motivos de abandono. También quedan fuera de la entrega actual las amistades, los equipos y la imagen opcional del juego.
+Consultar los [criterios para cambios futuros](docs/decisiones.md#criterios-para-cambios-futuros) antes de abordar tiempos de juego, propiedad, historial o motivos de abandono. También quedan fuera del alcance actual las amistades, los equipos, los espectadores, la ejecución externa y la imagen opcional del juego.

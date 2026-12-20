@@ -1,6 +1,6 @@
 # Partidas e integración con clientes
 
-La API acepta invitados y usuarios registrados. Los ejemplos usan los valores numéricos de los enums de ASP.NET Core. Las reglas de participación y permisos se detallan en el [refinamiento](../REFINAMIENTO.md).
+La API acepta invitados y usuarios registrados. Los ejemplos usan los valores numéricos de los enums de ASP.NET Core. Las [decisiones de diseño](decisiones.md) explican las reglas de participación y permisos.
 
 ## Operaciones de sala
 
@@ -141,5 +141,7 @@ La migración incremental `FreezeMatchSettings` conserva la referencia al juego 
 Para partidas previas se copian el juego y las etiquetas disponibles al migrar. Se respetan los valores guardados sin inventar predeterminados históricos. Si ya faltaba una opción, su ID permanece en `value` y sus etiquetas quedan nulas. Para revertir la migración deben existir de nuevo los vínculos referenciados por las partidas. La reversión descarta los datos históricos que agregó la migración.
 
 En instalaciones anteriores a `MatchOwnershipAndStart`, verificá que los códigos de invitación y los hashes de refresh sean únicos antes de actualizar. Las contraseñas de sala usan Identity. Si una sala privada de desarrollo conserva el formato anterior, recreala para volver a ingresar por contraseña.
+
+Si la base es anterior a [AddGameMatchParticipant](../src/GameHub.Api/Migrations/20260826014442_AddGameMatchParticipant.cs), revisá los datos que debés conservar antes de arrancar la API. Esa migración elimina y vuelve a crear tablas. Probá la actualización sobre una copia antes de aplicarla a la instalación original.
 
 Para aplicar las migraciones manualmente desde la raíz del proyecto, ejecutá `dotnet ef database update --project src/GameHub.Api`. En instalaciones antiguas consultá las [migraciones de EF Core](../src/GameHub.Api/Migrations/) antes de actualizar.
