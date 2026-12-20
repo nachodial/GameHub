@@ -54,7 +54,10 @@ public sealed class MatchLifecycleService(
     internal async Task<MatchOperationResult> AbandonMatchAsync(
         Match match, Participant leavingPlayer, IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
-        var game = serviceProvider.GetRequiredKeyedService<IInternalGame>(match.Game.GameModule);
+        var game = serviceProvider.GetGameEngine(match);
+        if (game is null)
+            return MatchOperationResult.Failure(MatchError.GameUnavailable);
+
         match.RecordAbandonment(leavingPlayer);
         var result = await game.HandleAbandonmentAsync(match, leavingPlayer, cancellationToken);
         match.ApplyGameChange(result);
@@ -96,9 +99,12 @@ public sealed class MatchLifecycleService(
     private async Task<MatchOperationResult> StartAndCommitAsync(
         Match match, int userId, IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
+        var game = serviceProvider.GetGameEngine(match);
+        if (game is null)
+            return MatchOperationResult.Failure(MatchError.GameUnavailable);
+
         try
         {
-            var game = serviceProvider.GetRequiredKeyedService<IInternalGame>(match.Game.GameModule);
             if (!game.HasValidSeats(match))
                 return MatchOperationResult.Failure(MatchError.InvalidState);
 

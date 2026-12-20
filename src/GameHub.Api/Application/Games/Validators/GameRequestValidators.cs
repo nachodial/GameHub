@@ -15,6 +15,7 @@ public class CreateGameRequestValidator : AbstractValidator<CreateGameRequest>
         RuleFor(x => x.MinPlayers).GreaterThanOrEqualTo(1);
         RuleFor(x => x.MaxPlayers).GreaterThanOrEqualTo(1).When(x => x.MaxPlayers.HasValue);
         RuleFor(x => x.Version).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.EngineVersion).GreaterThanOrEqualTo(0);
         RuleFor(x => x.HostingMode).IsInEnum();
         RuleFor(x => x.ExternalEndpoint).NotEmpty().When(x => x.HostingMode == GameHostingMode.ExternalService);
         RuleFor(x => x.ExternalEndpoint).Empty().When(x => x.HostingMode == GameHostingMode.InProcess);
@@ -37,6 +38,7 @@ public class ReplaceGameRequestValidator : AbstractValidator<ReplaceGameRequest>
         RuleFor(x => x.MinPlayers).GreaterThanOrEqualTo(1);
         RuleFor(x => x.MaxPlayers).GreaterThanOrEqualTo(1).When(x => x.MaxPlayers.HasValue);
         RuleFor(x => x.Version).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.EngineVersion).GreaterThanOrEqualTo(0);
         RuleFor(x => x.HostingMode).IsInEnum();
         RuleFor(x => x.ExternalEndpoint).NotEmpty().When(x => x.HostingMode == GameHostingMode.ExternalService);
         RuleFor(x => x.ExternalEndpoint).Empty().When(x => x.HostingMode == GameHostingMode.InProcess);
@@ -59,6 +61,7 @@ public class UpdateGameRequestValidator : AbstractValidator<UpdateGameRequest>
         RuleFor(x => x.MinPlayers).GreaterThanOrEqualTo(1).When(x => x.MinPlayers.HasValue);
         RuleFor(x => x.MaxPlayers).GreaterThanOrEqualTo(1).When(x => x.MaxPlayers.HasValue);
         RuleFor(x => x.Version).GreaterThanOrEqualTo(0).When(x => x.Version.HasValue);
+        RuleFor(x => x.EngineVersion).GreaterThanOrEqualTo(0).When(x => x.EngineVersion.HasValue);
         RuleFor(x => x.HostingMode).Must(x => x is null || Enum.IsDefined(x.Value)).WithMessage("HostingMode no es válido.");
         RuleFor(x => x).Must(HasAnyField).WithMessage("Debe enviar al menos un campo para actualizar.");
     }
@@ -73,6 +76,7 @@ public class UpdateGameRequestValidator : AbstractValidator<UpdateGameRequest>
            x.MaxPlayers.HasValue ||
            x.MaxDuration.HasValue ||
            x.Version.HasValue ||
+           x.EngineVersion.HasValue ||
            x.GameModule is not null ||
            x.HostingMode.HasValue ||
            x.ExternalEndpoint is not null ||

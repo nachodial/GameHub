@@ -198,6 +198,9 @@ namespace GameHub.Api.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<int>("EngineVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ExternalEndpoint")
                         .HasColumnType("text");
 
@@ -354,7 +357,18 @@ namespace GameHub.Api.Migrations
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("EngineVersion")
+                        .HasColumnType("integer");
+
                     b.Property<int>("GameId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("GameModule")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("GameVersion")
                         .HasColumnType("integer");
 
                     b.Property<bool>("IsCustomMatch")
@@ -362,6 +376,15 @@ namespace GameHub.Api.Migrations
 
                     b.Property<string>("JoinCode")
                         .HasColumnType("text");
+
+                    b.Property<TimeSpan?>("MaxDuration")
+                        .HasColumnType("interval");
+
+                    b.Property<int?>("MaxPlayers")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinPlayers")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("OwnerId")
                         .HasColumnType("integer");
@@ -415,10 +438,38 @@ namespace GameHub.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("ConfigId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DataType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
                     b.Property<int>("GameConfigurationId")
                         .HasColumnType("integer");
 
                     b.Property<int>("MatchId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("OptionDisplayName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("OptionName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Order")
                         .HasColumnType("integer");
 
                     b.Property<string>("Value")
@@ -689,8 +740,7 @@ namespace GameHub.Api.Migrations
                                 .HasForeignKey("ConfigurationId");
                         });
 
-                    b.Navigation("Validation")
-                        .IsRequired();
+                    b.Navigation("Validation");
                 });
 
             modelBuilder.Entity("GameHub.Domain.Entities.ConfigurationOption", b =>
@@ -770,19 +820,11 @@ namespace GameHub.Api.Migrations
 
             modelBuilder.Entity("GameHub.Domain.Entities.MatchConfiguration", b =>
                 {
-                    b.HasOne("GameHub.Domain.Entities.GameConfiguration", "GameConfiguration")
-                        .WithMany("MatchConfigurations")
-                        .HasForeignKey("GameConfigurationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("GameHub.Domain.Entities.Match", "Match")
                         .WithMany("Configurations")
                         .HasForeignKey("MatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("GameConfiguration");
 
                     b.Navigation("Match");
                 });
@@ -884,11 +926,6 @@ namespace GameHub.Api.Migrations
                     b.Navigation("Configurations");
 
                     b.Navigation("Matches");
-                });
-
-            modelBuilder.Entity("GameHub.Domain.Entities.GameConfiguration", b =>
-                {
-                    b.Navigation("MatchConfigurations");
                 });
 
             modelBuilder.Entity("GameHub.Domain.Entities.Match", b =>

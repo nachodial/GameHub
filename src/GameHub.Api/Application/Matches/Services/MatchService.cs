@@ -27,14 +27,14 @@ public sealed class MatchService(
         if (!query.TryApplySort(page.Sort, MatchQuery.Sort, out var orderedMatches, out var error))
             return (null, error);
 
-        var matches = await orderedMatches.WithDetails().WithGame().AsSplitQuery()
+        var matches = await orderedMatches.WithDetails().AsSplitQuery()
             .ToPagedAsync(page.Page, page.PageSize, cancellationToken);
         return (matches.Map(match => MatchMapper.ToResponse(match, userId)), null);
     }
 
     public async Task<MatchOperationResult> GetMatchAsync(int matchId, int userId, CancellationToken cancellationToken)
     {
-        var match = await context.Matches.AsNoTracking().WithDetails().WithGame()
+        var match = await context.Matches.AsNoTracking().WithDetails()
             .SingleOrDefaultAsync(item => item.Id == matchId, cancellationToken);
 
         return match is null
@@ -49,10 +49,16 @@ public sealed class MatchService(
             || (request.Visibility == MatchVisibility.Private && string.IsNullOrWhiteSpace(request.Password)))
             return MatchOperationResult.Failure(MatchError.InvalidSettings);
 
-        var game = await context.Games.FindAsync([request.GameId], cancellationToken);
+        // Leer el juego y sus definiciones en una única sentencia evita mezclar ediciones del catálogo.
+        var game = await context.Games
+            .Include(item => item.Configurations)
+                .ThenInclude(setting => setting.Configuration)
+                .ThenInclude(definition => definition.Options)
+            .AsSingleQuery()
+            .SingleOrDefaultAsync(item => item.Id == request.GameId, cancellationToken);
         if (game is null || game.Hidden || game.HostingMode != GameHostingMode.InProcess
             || game.MinPlayers < 1 || game.MinPlayers > game.MaxPlayers
-            || serviceProvider.GetKeyedService<IInternalGame>(game.GameModule) is not { } engine)
+            || serviceProvider.GetGameEngine(game) is not { } engine)
             return MatchOperationResult.Failure(MatchError.GameUnavailable);
 
         if (!engine.SupportsPlayerLimits(game.MinPlayers, game.MaxPlayers))
@@ -62,17 +68,18 @@ public sealed class MatchService(
         if (creator is null)
             return MatchOperationResult.Failure(MatchError.UserNotFound);
 
-        var configurations = await BuildConfigurationsAsync(game.Id, request.Configurations, cancellationToken);
+        var configurations = ResolveConfigurations(game, request.Configurations);
         if (configurations is null)
             return MatchOperationResult.Failure(MatchError.InvalidSettings);
-
-        if (request.Seat is < 1 || request.Seat > game.MaxPlayers)
-            return MatchOperationResult.Failure(MatchError.SeatUnavailable);
 
         var passwordHash = request.Visibility == MatchVisibility.Private
             ? passwordHasher.HashPassword(game, request.Password!)
             : null;
-        var match = Match.CreateCustom(game, creator, request.Visibility, request.Seat, passwordHash, configurations);
+        var match = Match.TryCreateCustom(game, creator, engine, request.Visibility, request.Seat, passwordHash, configurations);
+        if (match is null)
+            return MatchOperationResult.Failure(MatchError.SeatUnavailable);
+        if (!engine.SupportsConfiguration(match))
+            return MatchOperationResult.Failure(MatchError.InvalidSettings);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         context.Matches.Add(match);
@@ -81,32 +88,41 @@ public sealed class MatchService(
         return await lifecycle.SaveAdmissionAsync(match, userId, transaction, cancellationToken);
     }
 
-    private async Task<List<(GameConfiguration Setting, string Value)>?> BuildConfigurationsAsync(
-        int gameId, IReadOnlyCollection<MatchConfigurationRequest>? requests, CancellationToken cancellationToken)
+    private List<(GameConfiguration Setting, string Value)>? ResolveConfigurations(
+        Game game, IReadOnlyCollection<MatchConfigurationRequest>? requests)
     {
-        if (requests is null || requests.Count == 0)
-            return [];
-
-        var requestedIds = requests.Select(request => request.GameConfigurationId).ToArray();
-        var definitions = await context.GameConfigurations
-            .Include(setting => setting.Configuration).ThenInclude(definition => definition.Options)
-            .Where(setting => setting.GameId == gameId && requestedIds.Contains(setting.Id)
-                && setting.Configuration.Scope == ConfigurationScope.Match)
-            .ToDictionaryAsync(setting => setting.Id, cancellationToken);
-
-        if (definitions.Count != requests.Count)
-            return null;
+        var supplied = new Dictionary<int, string>();
+        foreach (var request in requests ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(request.Value) || !supplied.TryAdd(request.GameConfigurationId, request.Value))
+                return null;
+        }
 
         var configurations = new List<(GameConfiguration Setting, string Value)>();
-        foreach (var request in requests)
+        foreach (var setting in game.Configurations)
         {
-            var setting = definitions[request.GameConfigurationId];
-            var validator = validatorFactory.Get(setting.Configuration.DataType);
-            if (!validator.IsValid(setting.Configuration, request.Value, out _))
+            var definition = setting.Configuration;
+            if (definition.Scope != ConfigurationScope.Match)
                 return null;
 
-            configurations.Add((setting, request.Value));
+            if (!supplied.Remove(setting.Id, out var value))
+                value = definition.DefaultValue;
+
+            if (value is null)
+            {
+                if (definition.Required)
+                    return null;
+                continue;
+            }
+
+            var validator = validatorFactory.Get(definition.DataType);
+            if (string.IsNullOrWhiteSpace(value) || !validator.IsValid(definition, value, out _))
+                return null;
+
+            configurations.Add((setting, value));
         }
-        return configurations;
+
+        // Un identificador sobrante corresponde a otro juego o a una asociación retirada.
+        return supplied.Count == 0 ? configurations : null;
     }
 }

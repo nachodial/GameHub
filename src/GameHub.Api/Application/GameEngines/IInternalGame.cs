@@ -3,15 +3,11 @@ namespace GameHub.Application.GameEngines;
 using GameHub.Domain.Matches;
 using GameHub.Domain.Entities;
 
-/// <summary>
-/// Contrato de un juego interno (que corre dentro de la API). Se registra
-/// <b>keyed</b> por <c>Game.GameModule</c> y lo consume <c>GameActionPipeline</c>.
-/// Nota: <c>IGameActionHandler</c> queda reservado para el forwarder de juegos de
-/// servicio externo; los juegos internos nunca lo implementan.
-/// </summary>
-public interface IInternalGame
+public interface IInternalGame : IMatchSeatRules
 {
     bool SupportsPlayerLimits(int minimum, int? maximum);
+    // Recibe los valores efectivos antes de persistir la sala, incluido el asiento del creador.
+    bool SupportsConfiguration(Match match);
     bool HasValidSeats(Match match);
 
     /// <summary>

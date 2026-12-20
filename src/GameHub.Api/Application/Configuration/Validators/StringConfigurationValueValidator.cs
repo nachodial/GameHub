@@ -1,5 +1,6 @@
 namespace GameHub.Application.Configuration.Validators;
 
+using System.Text.RegularExpressions;
 using GameHub.Domain.Enums;
 using GameHub.Domain.Entities;
 
@@ -20,10 +21,21 @@ public class StringConfigurationValueValidator : IConfigurationValueValidator
             error = $"No puede superar {rules.MaxLength} caracteres.";
             return false;
         }
-        if (!string.IsNullOrEmpty(rules?.Regex) && !System.Text.RegularExpressions.Regex.IsMatch(rawValue, rules.Regex))
+        if (!string.IsNullOrEmpty(rules?.Regex))
         {
-            error = "El valor no cumple el formato esperado.";
-            return false;
+            try
+            {
+                if (!Regex.IsMatch(rawValue, rules.Regex, RegexOptions.None, TimeSpan.FromMilliseconds(100)))
+                {
+                    error = "El valor no cumple el formato esperado.";
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or RegexMatchTimeoutException)
+            {
+                error = "No se pudo validar el formato de la configuración.";
+                return false;
+            }
         }
 
         error = null;

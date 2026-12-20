@@ -14,7 +14,8 @@ public class Game
     public int MinPlayers { get; set; } = 1;
     public int? MaxPlayers { get; set; } // null = sin máximo; la partida se inicia manualmente
     public TimeSpan? MaxDuration { get; set; }
-    public int Version { get; set; } = 0; //varias versiones de un juego se relacionan mediante  el nombre
+    public int Version { get; set; }
+    public int EngineVersion { get; set; }
     public string GameModule { get; set; } = "";
     public GameHostingMode HostingMode { get; set; } // InProcess | ExternalService
     public string? ExternalEndpoint { get; set; } // solo si HostingMode = ExternalService

@@ -28,10 +28,6 @@ public class CreateConfigurationRequestValidator : AbstractValidator<CreateConfi
         RuleFor(x => x)
             .Must(x => x.DataType == ConfigurationDataType.Select || x.Options is null || x.Options.Count == 0)
             .WithMessage("Las opciones solo aplican a configuraciones Select.");
-
-        RuleFor(x => x)
-            .Must(x => ConfigurationRequestValidation.DefaultValueMatchesType(x.DataType, x.DefaultValue, x.Validation))
-            .WithMessage("DefaultValue no es válido para el tipo de configuración.");
     }
 }
 
@@ -59,10 +55,6 @@ public class ReplaceConfigurationRequestValidator : AbstractValidator<ReplaceCon
         RuleFor(x => x)
             .Must(x => x.DataType == ConfigurationDataType.Select || x.Options is null || x.Options.Count == 0)
             .WithMessage("Las opciones solo aplican a configuraciones Select.");
-
-        RuleFor(x => x)
-            .Must(x => ConfigurationRequestValidation.DefaultValueMatchesType(x.DataType, x.DefaultValue, x.Validation))
-            .WithMessage("DefaultValue no es válido para el tipo de configuración.");
     }
 }
 
@@ -135,24 +127,6 @@ public class ConfigurationOptionRequestValidator : AbstractValidator<Configurati
 
 public static class ConfigurationRequestValidation
 {
-    public static bool DefaultValueMatchesType(
-        ConfigurationDataType dataType,
-        string? defaultValue,
-        ConfigurationValidationRequest? validation)
-    {
-        if (string.IsNullOrEmpty(defaultValue))
-            return true;
-
-        return dataType switch
-        {
-            ConfigurationDataType.Boolean => bool.TryParse(defaultValue, out _),
-            ConfigurationDataType.Integer => IntegerDefaultIsValid(defaultValue, validation),
-            ConfigurationDataType.String => StringDefaultIsValid(defaultValue, validation),
-            ConfigurationDataType.Select => true,
-            _ => false
-        };
-    }
-
     public static bool IsValidRegex(string? pattern)
     {
         if (string.IsNullOrWhiteSpace(pattern))
@@ -160,7 +134,7 @@ public static class ConfigurationRequestValidation
 
         try
         {
-            _ = System.Text.RegularExpressions.Regex.Match("", pattern);
+            _ = new System.Text.RegularExpressions.Regex(pattern);
             return true;
         }
         catch (ArgumentException)
@@ -178,37 +152,5 @@ public static class ConfigurationRequestValidation
             .Select(o => o.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count() == options.Count;
-    }
-
-    private static bool IntegerDefaultIsValid(string defaultValue, ConfigurationValidationRequest? validation)
-    {
-        if (!int.TryParse(defaultValue, out var value))
-            return false;
-
-        if (validation?.Min is not null && value < validation.Min)
-            return false;
-
-        if (validation?.Max is not null && value > validation.Max)
-            return false;
-
-        if (validation?.Step is > 0)
-        {
-            var baseline = validation.Min ?? 0;
-            return (value - baseline) % validation.Step.Value == 0;
-        }
-
-        return true;
-    }
-
-    private static bool StringDefaultIsValid(string defaultValue, ConfigurationValidationRequest? validation)
-    {
-        if (validation?.MinLength is not null && defaultValue.Length < validation.MinLength)
-            return false;
-
-        if (validation?.MaxLength is not null && defaultValue.Length > validation.MaxLength)
-            return false;
-
-        return string.IsNullOrEmpty(validation?.Regex) ||
-            System.Text.RegularExpressions.Regex.IsMatch(defaultValue, validation.Regex);
     }
 }

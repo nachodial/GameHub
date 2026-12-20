@@ -19,9 +19,14 @@ public class DatabaseSeeder(
             var guestUser = await SeedGuestUserAsync();
             var connectFour = await SeedConnectFourGameAsync();
             var soundConfig = await SeedUserSoundConfigAsync();
-            var boardThemeConfig = await SeedGameBoardThemeConfigAsync();
+            // Un administrador puede haber desvinculado el tema de un juego existente.
+            if (connectFour.Id == 0)
+            {
+                var boardTheme = await SeedGameBoardThemeConfigAsync();
+                connectFour.Configurations.Add(new GameConfiguration { Game = connectFour, Configuration = boardTheme });
+            }
 
-            await LinkConfigurationsAsync(connectFour, boardThemeConfig, guestUser, soundConfig);
+            await AssignUserConfigValueAsync(guestUser, soundConfig, "true");
 
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -72,6 +77,7 @@ public class DatabaseSeeder(
             MaxPlayers = 2,
             MaxDuration = TimeSpan.FromMinutes(15),
             Version = 1,
+            EngineVersion = 1,
             GameModule = GameModuleKeys.ConnectFour,
             HostingMode = GameHostingMode.InProcess,
             Hidden = false
@@ -109,7 +115,7 @@ public class DatabaseSeeder(
     }
 
     // ─────────────────────────────────────────
-    // Configuración de juego (Scope: Game)
+    // Configuración de partida (Scope: Match)
     // ─────────────────────────────────────────
     private async Task<Configuration> SeedGameBoardThemeConfigAsync()
     {
@@ -140,34 +146,6 @@ public class DatabaseSeeder(
         context.Set<Configuration>().Add(config);
         logger.LogInformation("Configuración de juego 'board-theme' creada");
         return config;
-    }
-
-    // ─────────────────────────────────────────
-    // Vincular configuraciones a Game y a Users
-    // ─────────────────────────────────────────
-    private async Task LinkConfigurationsAsync(
-        Game game,
-        Configuration gameConfig,
-        User guest,
-        Configuration userConfig)
-    {
-        // Los .Id son 0 si la entidad recién se creó en memoria (aún no hubo SaveChanges),
-        // en cuyo caso el vínculo no puede existir todavía — se evita el AnyAsync innecesario.
-        var gameConfigLinked = game.Id != 0 && gameConfig.Id != 0 &&
-            await context.Set<GameConfiguration>()
-                .AnyAsync(gc => gc.GameId == game.Id && gc.ConfigId == gameConfig.Id);
-
-        if (!gameConfigLinked)
-        {
-            context.Set<GameConfiguration>().Add(new GameConfiguration
-            {
-                Game = game,
-                Configuration = gameConfig
-            });
-            logger.LogInformation("Configuración 'board-theme' asignada al juego 4 en línea");
-        }
-
-        await AssignUserConfigValueAsync(guest, userConfig, "true");
     }
 
     private async Task AssignUserConfigValueAsync(User user, Configuration config, string value)

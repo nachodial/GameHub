@@ -7,5 +7,4 @@ public class GameConfiguration
     public Configuration Configuration { get; set; } = default!;
     public int GameId { get; set; }
     public Game Game { get; set; } = default!;
-    public ICollection<MatchConfiguration> MatchConfigurations { get; set; } = [];
 }

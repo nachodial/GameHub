@@ -15,8 +15,7 @@ public class SelectConfigurationValueValidator : IConfigurationValueValidator
             return false;
         }
 
-        var validValues = configuration.Options.Select(o => o.Id.ToString());
-        if (!validValues.Contains(rawValue))
+        if (!configuration.Options.Any(option => option.Id > 0 && option.Id.ToString() == rawValue))
         {
             error = "El valor seleccionado no es una opción válida.";
             return false;

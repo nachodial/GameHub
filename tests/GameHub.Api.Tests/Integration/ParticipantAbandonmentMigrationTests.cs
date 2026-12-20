@@ -19,8 +19,8 @@ public class ParticipantAbandonmentMigrationTests
         context.HubUsers.AddRange(creator, opponent);
         await context.SaveChangesAsync(cancellationToken);
 
-        var match = Match.CreateCustom(new Game(), creator);
-        match.AddPlayer(opponent);
+        var match = Match.TryCreateCustom(new Game(), creator, new FakeInternalGame())!;
+        match.AddPlayer(opponent, new FakeInternalGame());
         context.Matches.Add(match);
         await context.SaveChangesAsync(cancellationToken);
         match.LinkInitialOwner();

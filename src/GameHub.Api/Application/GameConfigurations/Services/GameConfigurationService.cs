@@ -5,6 +5,7 @@ using GameHub.Application.Common.Models;
 using GameHub.Application.GameConfigurations.DTOs;
 using GameHub.Application.GameConfigurations.Queries;
 using GameHub.Domain.Entities;
+using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -119,8 +120,8 @@ public class GameConfigurationService(AppDbContext context)
         if (!await _context.Games.AnyAsync(g => g.Id == gameId))
             return "El juego no existe.";
 
-        if (!await _context.Configurations.AnyAsync(c => c.Id == configId))
-            return "La configuración no existe.";
+        if (!await _context.Configurations.AnyAsync(c => c.Id == configId && c.Scope == ConfigurationScope.Match))
+            return "La configuración no existe o no es de partida.";
 
         return null;
     }

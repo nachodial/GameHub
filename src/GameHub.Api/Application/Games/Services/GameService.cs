@@ -65,7 +65,7 @@ public class GameService(AppDbContext context)
 
         var configurations = await GetConfigurations(request.ConfigurationIds);
         if (configurations is null)
-            return Results.BadRequest(new { error = "Una o más configuraciones no existen." });
+            return Results.BadRequest(new { error = "Una o más configuraciones no existen o no son de partida." });
 
         var game = new Game
         {
@@ -78,6 +78,7 @@ public class GameService(AppDbContext context)
             MaxPlayers = request.MaxPlayers,
             MaxDuration = request.MaxDuration,
             Version = request.Version,
+            EngineVersion = request.EngineVersion,
             GameModule = request.GameModule,
             HostingMode = request.HostingMode,
             ExternalEndpoint = request.ExternalEndpoint,
@@ -108,7 +109,7 @@ public class GameService(AppDbContext context)
 
         var configurations = await GetConfigurations(request.ConfigurationIds);
         if (configurations is null)
-            return Results.BadRequest(new { error = "Una o más configuraciones no existen." });
+            return Results.BadRequest(new { error = "Una o más configuraciones no existen o no son de partida." });
 
         game.Name = request.Name;
         game.DisplayName = request.DisplayName;
@@ -119,14 +120,21 @@ public class GameService(AppDbContext context)
         game.MaxPlayers = request.MaxPlayers;
         game.MaxDuration = request.MaxDuration;
         game.Version = request.Version;
+        game.EngineVersion = request.EngineVersion;
         game.GameModule = request.GameModule;
         game.HostingMode = request.HostingMode;
         game.ExternalEndpoint = request.ExternalEndpoint;
         game.Hidden = request.Hidden;
 
-        game.Configurations.Clear();
-        foreach (var configuration in configurations)
-            game.Configurations.Add(new GameConfiguration { GameId = game.Id, ConfigId = configuration.Id });
+        var nextIds = configurations.Select(configuration => configuration.Id).ToHashSet();
+        foreach (var setting in game.Configurations.ToList())
+        {
+            if (!nextIds.Remove(setting.ConfigId))
+                game.Configurations.Remove(setting);
+        }
+
+        foreach (var configId in nextIds)
+            game.Configurations.Add(new GameConfiguration { GameId = game.Id, ConfigId = configId });
 
         await _context.SaveChangesAsync();
         return Results.Ok(ToResponse(game));
@@ -155,6 +163,7 @@ public class GameService(AppDbContext context)
         if (request.MaxPlayers.HasValue) game.MaxPlayers = request.MaxPlayers;
         if (request.MaxDuration.HasValue) game.MaxDuration = request.MaxDuration;
         if (request.Version.HasValue) game.Version = request.Version.Value;
+        if (request.EngineVersion.HasValue) game.EngineVersion = request.EngineVersion.Value;
         if (request.GameModule is not null) game.GameModule = request.GameModule;
         if (request.HostingMode.HasValue) game.HostingMode = request.HostingMode.Value;
         if (request.ExternalEndpoint is not null) game.ExternalEndpoint = request.ExternalEndpoint;
@@ -213,7 +222,8 @@ public class GameService(AppDbContext context)
             return [];
 
         var configurations = await _context.Configurations
-            .Where(c => ids.Contains(c.Id))
+            .Include(configuration => configuration.Options)
+            .Where(c => ids.Contains(c.Id) && c.Scope == ConfigurationScope.Match)
             .ToListAsync();
 
         return configurations.Count == ids.Count ? configurations : null;
@@ -231,6 +241,7 @@ public class GameService(AppDbContext context)
             game.MaxPlayers,
             game.MaxDuration,
             game.Version,
+            game.EngineVersion,
             game.GameModule,
             game.HostingMode,
             game.ExternalEndpoint,

@@ -1,5 +1,6 @@
 namespace GameHub.Application.Games.DTOs;
 
+using System.Text.Json.Serialization;
 using GameHub.Domain.Enums;
 
 public record GameResponse(
@@ -13,6 +14,7 @@ public record GameResponse(
     int? MaxPlayers,
     TimeSpan? MaxDuration,
     int Version,
+    int EngineVersion,
     string GameModule,
     GameHostingMode HostingMode,
     string? ExternalEndpoint,
@@ -50,6 +52,7 @@ public record CreateGameRequest(
     int? MaxPlayers,
     TimeSpan? MaxDuration,
     int Version,
+    [property: JsonRequired] int EngineVersion,
     string GameModule,
     GameHostingMode HostingMode,
     string? ExternalEndpoint,
@@ -67,6 +70,7 @@ public record ReplaceGameRequest(
     int? MaxPlayers,
     TimeSpan? MaxDuration,
     int Version,
+    [property: JsonRequired] int EngineVersion,
     string GameModule,
     GameHostingMode HostingMode,
     string? ExternalEndpoint,
@@ -84,6 +88,7 @@ public record UpdateGameRequest(
     int? MaxPlayers,
     TimeSpan? MaxDuration,
     int? Version,
+    int? EngineVersion,
     string? GameModule,
     GameHostingMode? HostingMode,
     string? ExternalEndpoint,

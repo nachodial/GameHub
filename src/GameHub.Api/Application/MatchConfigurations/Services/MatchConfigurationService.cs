@@ -15,7 +15,7 @@ public class MatchConfigurationService(AppDbContext context)
     public async Task<(PagedResult<MatchConfigurationDetailsResponse>? Page, string? Error)> ListMatchConfigurationsAsync(
         PageRequest page, MatchConfigurationFilter filter, CancellationToken cancellationToken = default)
     {
-        var query = QueryConfigurations()
+        var query = _context.MatchConfigurations
             .AsNoTracking()
             .ApplyFilter(filter);
 
@@ -29,22 +29,21 @@ public class MatchConfigurationService(AppDbContext context)
 
     public async Task<MatchConfigurationDetailsResponse?> GetMatchConfigurationAsync(int id, CancellationToken cancellationToken)
     {
-        var item = await QueryConfigurations().AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == id, cancellationToken);
+        var item = await _context.MatchConfigurations.AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == id, cancellationToken);
         return item is null ? null : ToResponse(item);
     }
-
-    private IQueryable<MatchConfiguration> QueryConfigurations()
-        => _context.MatchConfigurations
-            .Include(setting => setting.GameConfiguration)
-            .ThenInclude(gameSetting => gameSetting.Configuration)
-            .ThenInclude(definition => definition.Options);
 
     private static MatchConfigurationDetailsResponse ToResponse(MatchConfiguration item)
         => new(
             item.Id,
             item.MatchId,
             item.GameConfigurationId,
-            item.GameConfiguration.ConfigId,
-            item.GameConfiguration.Configuration.Name,
-            item.Value);
+            item.ConfigId,
+            item.Name,
+            item.Value,
+            item.DisplayName,
+            item.DataType,
+            item.Order,
+            item.OptionName,
+            item.OptionDisplayName);
 }

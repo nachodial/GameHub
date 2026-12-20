@@ -21,10 +21,7 @@ public static class MatchQueryExtensions
 
     public static IQueryable<Match> WithConfigurations(this IQueryable<Match> query)
     {
-        return query
-            .Include(match => match.Configurations)
-                .ThenInclude(setting => setting.GameConfiguration)
-                    .ThenInclude(definition => definition.Configuration);
+        return query.Include(match => match.Configurations);
     }
 
     public static IQueryable<Match> WithGame(this IQueryable<Match> query)

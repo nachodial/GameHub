@@ -1,16 +1,19 @@
 namespace GameHub.Tests.Unit;
 
 using GameHub.Domain.Entities;
+using GameHub.Tests.Infrastructure;
 using GameHub.Domain.Enums;
 using GameHub.Domain.Matches;
 
 public class MatchLifecycleTests
 {
+    private static readonly FakeInternalGame SeatRules = new();
+
     private static Match CreateDuel()
     {
         var game = new Game { MinPlayers = 2, MaxPlayers = 2 };
-        var match = Match.CreateCustom(game, new User { Id = 1 });
-        match.AddPlayer(new User { Id = 2 });
+        var match = Match.TryCreateCustom(game, new User { Id = 1 }, SeatRules)!;
+        match.AddPlayer(new User { Id = 2 }, SeatRules);
         match.MarkStarted();
         return match;
     }
@@ -18,11 +21,11 @@ public class MatchLifecycleTests
     [Fact]
     public void MarkStarted_RequiresEnoughPlayersAndInvalidatesInvitation()
     {
-        var match = Match.CreateCustom(new Game { MinPlayers = 2 }, new User { Id = 1 });
+        var match = Match.TryCreateCustom(new Game { MinPlayers = 2 }, new User { Id = 1 }, SeatRules)!;
         Assert.Throws<InvalidOperationException>(match.MarkStarted);
         Assert.True(match.IsPending);
         Assert.NotNull(match.JoinCode);
-        match.AddPlayer(new User { Id = 2 });
+        match.AddPlayer(new User { Id = 2 }, SeatRules);
         match.MarkStarted();
 
         Assert.True(match.IsStarted);
@@ -30,7 +33,7 @@ public class MatchLifecycleTests
         Assert.Equal(1, match.Revision);
         Assert.Throws<InvalidOperationException>(match.MarkStarted);
         Assert.Throws<InvalidOperationException>(() => match.RemoveParticipant(match.Participants.First()));
-        Assert.Null(match.AddPlayer(new User { Id = 3 }));
+        Assert.Null(match.AddPlayer(new User { Id = 3 }, SeatRules));
     }
 
     [Fact]

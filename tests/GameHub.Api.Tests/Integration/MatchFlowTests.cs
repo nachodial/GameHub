@@ -19,7 +19,7 @@ using GameHub.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-public class MatchFlowTests : IAsyncLifetime
+public partial class MatchFlowTests : IAsyncLifetime
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private static readonly JoinMatchRequest JoinPlayer = new(null, null, ParticipantType.Player);
@@ -41,7 +41,7 @@ public class MatchFlowTests : IAsyncLifetime
         services.AddScoped(_ => _database.NewContext());
         services.SetupWebSocket().AddGameConnectionHandlers().AddApplicationServices();
         services.AddSingleton<IRealtimeNotifier>(new RecordingNotifier(_database, _notifications, _startFailures));
-        services.AddKeyedScoped<IInternalGame>("test", (provider, _) => new FakeInternalGame
+        services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 1), (provider, _) => new FakeInternalGame
         {
             InitializeGame = async (match, cancellationToken) =>
             {
@@ -51,12 +51,17 @@ public class MatchFlowTests : IAsyncLifetime
                     throw new InvalidOperationException("Fallo de prueba");
             }
         });
+        services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 2), (_, _) => new FakeInternalGame
+        {
+            Seats = [7, 3, 5],
+            ValidateConfiguration = match => match.Configurations.Any(setting => setting.Name == "mode" && setting.Value == "true")
+        });
         _services = services.BuildServiceProvider();
 
         await using var context = _database.NewContext();
         var users = new[] { new User { Nickname = "owner" }, new User { Nickname = "second" }, new User { Nickname = "third" } };
         context.HubUsers.AddRange(users);
-        var game = new Game { GameModule = GameModuleKeys.ConnectFour, MinPlayers = 2, MaxPlayers = 2, Hidden = false };
+        var game = new Game { GameModule = GameModuleKeys.ConnectFour, Version = 1, EngineVersion = 1, MinPlayers = 2, MaxPlayers = 2, Hidden = false };
         context.Games.Add(game);
         await context.SaveChangesAsync(Cancellation);
         _gameId = game.Id;
@@ -112,7 +117,106 @@ public class MatchFlowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CreateCustomMatch_PersistsReadOnlyCollectionsWithoutSchemaChanges()
+    public async Task Match_WhenCatalogChanges_UsesOriginalEngineForJoinMoveSnapshotAndAbandonment()
+    {
+        var room = await CreateRoomAsync();
+        await using (var catalog = _database.NewContext())
+        {
+            var game = await catalog.Games.SingleAsync(Cancellation);
+            game.GameModule = "test";
+            game.Version = 4;
+            game.EngineVersion = 2;
+            game.MinPlayers = 3;
+            game.MaxPlayers = 5;
+            game.MaxDuration = TimeSpan.FromMinutes(20);
+            game.HostingMode = GameHostingMode.ExternalService;
+            game.Hidden = true;
+            await catalog.SaveChangesAsync(Cancellation);
+        }
+
+        var started = (await JoinRoomAsync(room.Id, _secondId)).Response!;
+        Assert.Equal(MatchStatus.Started, started.Status);
+        Assert.Equal(GameModuleKeys.ConnectFour, started.GameModule);
+        Assert.Equal(1, started.GameVersion);
+        Assert.Equal(1, started.EngineVersion);
+        Assert.Equal(2, started.MinPlayers);
+        Assert.Equal(2, started.MaxPlayers);
+        Assert.Null(started.MaxDuration);
+
+        await PlayMoveAsync(room.Id, _secondId, 0);
+        await using var scope = _services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var match = await context.Matches.WithDetails().SingleAsync(Cancellation);
+        var broadcaster = Assert.IsType<MatchBroadcaster>(scope.ServiceProvider.GetRequiredService<IMatchBroadcaster>());
+        var state = await broadcaster.BuildMatchStateAsync(match, Cancellation);
+        Assert.Equal(2, state!.Revision);
+        Assert.Equal([2], state.ActiveSeats);
+
+        var final = (await LeaveRoomAsync(room.Id, _ownerId)).Response!;
+        Assert.Equal(MatchEndReason.Abandoned, final.EndReason);
+        Assert.Equal([1], final.WinnerSeats);
+    }
+
+    [Fact]
+    public async Task CreateMatch_WhenOnlyAnotherEngineVersionIsRegistered_RejectsNewRoomsButKeepsOldOnesPlayable()
+    {
+        var room = await CreateRoomAsync();
+        await using var context = _database.NewContext();
+        var game = await context.Games.SingleAsync(Cancellation);
+        game.EngineVersion = 2;
+        await context.SaveChangesAsync(Cancellation);
+
+        await using var scope = _services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<MatchService>();
+        var request = new CreateCustomMatchRequest(_gameId, MatchVisibility.Public, null, null, null);
+        var result = await service.CreateCustomMatchAsync(request, _ownerId, Cancellation);
+        Assert.Equal(MatchError.GameUnavailable, result.Error);
+        Assert.Equal(1, await context.Matches.CountAsync(Cancellation));
+        Assert.Equal(MatchStatus.Started, (await JoinRoomAsync(room.Id, _secondId)).Response!.Status);
+    }
+
+    [Fact]
+    public async Task MissingEngineVersion_RefusesAdmissionStartAndAbandonmentWithoutMutatingRooms()
+    {
+        await SetGameAsync(2, 3);
+        var pending = await CreateRoomAsync();
+        await JoinRoomAsync(pending.Id, _secondId);
+        var started = await CreateRoomAsync();
+        await JoinRoomAsync(started.Id, _secondId);
+        await StartRoomAsync(started.Id);
+        var events = _notifications.Count;
+
+        // Simular otra instalación que conserva el módulo, pero solo ofrece la versión 2.
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped(_ => _database.NewContext());
+        services.SetupWebSocket().AddGameConnectionHandlers().AddApplicationServices();
+        services.AddSingleton<IRealtimeNotifier>(new RecordingNotifier(_database, _notifications, _startFailures));
+        services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 2), (_, _) => new FakeInternalGame());
+        await using var deployment = services.BuildServiceProvider();
+        await using var scope = deployment.CreateAsyncScope();
+        var admissions = scope.ServiceProvider.GetRequiredService<MatchParticipationService>();
+        var lifecycle = scope.ServiceProvider.GetRequiredService<MatchLifecycleService>();
+        var join = await admissions.JoinByCodeAsync(pending.JoinCode!, JoinPlayer, _thirdId, Cancellation);
+        var start = await lifecycle.StartMatchAsync(pending.Id, _ownerId, Cancellation);
+        var leave = await admissions.LeaveMatchAsync(started.Id, _ownerId, Cancellation);
+        Assert.Equal(MatchError.GameUnavailable, join.Error);
+        Assert.Equal(MatchError.GameUnavailable, start.Error);
+        Assert.Equal(MatchError.GameUnavailable, leave.Error);
+
+        await using var verification = _database.NewContext();
+        var rooms = await verification.Matches.WithParticipants().ToDictionaryAsync(match => match.Id, Cancellation);
+        Assert.True(rooms[pending.Id].IsPending);
+        Assert.Equal(2, rooms[pending.Id].Participants.Count);
+        Assert.Equal(pending.JoinCode, rooms[pending.Id].JoinCode);
+        Assert.True(rooms[started.Id].IsStarted);
+        Assert.Equal(1, rooms[started.Id].Revision);
+        Assert.All(rooms[started.Id].Participants, player => Assert.Null(player.AbandonedAt));
+        Assert.Equal(events, _notifications.Count);
+    }
+
+    [Fact]
+    public async Task CreateCustomMatch_PersistsReadOnlyCollectionsWithCurrentSchema()
     {
         await using var setup = _database.NewContext();
         Assert.False(setup.Database.HasPendingModelChanges());

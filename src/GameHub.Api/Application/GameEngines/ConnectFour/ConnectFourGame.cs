@@ -25,6 +25,18 @@ public class ConnectFourGame(AppDbContext context) : IInternalGame
 
     public bool SupportsPlayerLimits(int minimum, int? maximum) => minimum == 2 && maximum == 2;
 
+    public bool SupportsConfiguration(Match match) => true;
+
+    public bool IsSeatAvailable(Match match, int seat)
+        => seat is 1 or 2 && !match.Participants.Any(player => player.Seat == seat);
+
+    public int? GetNextAvailableSeat(Match match)
+    {
+        if (IsSeatAvailable(match, 1)) return 1;
+        if (IsSeatAvailable(match, 2)) return 2;
+        return null;
+    }
+
     public bool HasValidSeats(Match match)
     {
         var seats = match.Participants.Where(player => player.IsPlayer).Select(player => player.Seat).ToArray();

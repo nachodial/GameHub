@@ -8,6 +8,7 @@ public class MatchConfig : IEntityTypeConfiguration<Match>
 {
     public void Configure(EntityTypeBuilder<Match> builder)
     {
+        builder.Property(match => match.GameModule).HasMaxLength(100);
         builder.Property(m => m.Status).HasConversion<string>();
         builder.Property(m => m.Visibility).HasConversion<string>();
 

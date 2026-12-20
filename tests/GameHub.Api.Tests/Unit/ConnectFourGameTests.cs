@@ -64,13 +64,14 @@ public class ConnectFourGameTests : IAsyncLifetime
         await setup.SaveChangesAsync();
 
         setup.Entry(_gameEntity).State = EntityState.Unchanged;
-        var match = Match.CreateCustom(_gameEntity, users[0]);
-        match.AddPlayer(users[1]);
+        var engine = new ConnectFourGame(setup);
+        var match = Match.TryCreateCustom(_gameEntity, users[0], engine)!;
+        match.AddPlayer(users[1], engine);
         setup.Matches.Add(match);
         await setup.SaveChangesAsync(TestContext.Current.CancellationToken);
         match.LinkInitialOwner();
         if (initializeBoard)
-            await new ConnectFourGame(setup).InitializeAsync(match, TestContext.Current.CancellationToken);
+            await engine.InitializeAsync(match, TestContext.Current.CancellationToken);
         match.MarkStarted();
         await setup.SaveChangesAsync(TestContext.Current.CancellationToken);
         setup.ChangeTracker.Clear();

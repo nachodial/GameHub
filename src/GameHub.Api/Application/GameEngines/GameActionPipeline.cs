@@ -49,7 +49,13 @@ public sealed class GameActionPipeline(
         GameActionOutcome outcome;
         try
         {
-            var game = serviceProvider.GetRequiredKeyedService<IInternalGame>(match.Game.GameModule);
+            var game = serviceProvider.GetGameEngine(match);
+            if (game is null)
+            {
+                await broadcaster.RejectAsync(connectionId, RejectionCodes.GameUnavailable,
+                    "La versión del juego no está disponible.", cancellationToken);
+                return;
+            }
             outcome = await game.HandleActionAsync(new(match, caller, actionType, payload), cancellationToken);
         }
         catch (JsonException)

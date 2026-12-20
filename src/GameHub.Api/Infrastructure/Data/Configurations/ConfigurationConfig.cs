@@ -21,7 +21,7 @@ public class ConfigurationConfig : IEntityTypeConfiguration<Configuration>
         {
             v.Property(x => x.Regex).HasMaxLength(500);
         });
-        builder.Navigation(c => c.Validation).IsRequired(true);
+        builder.Navigation(c => c.Validation).IsRequired(false);
 
         // Options SÍ es una entidad independiente real, no owned — se consulta y referencia por su cuenta
         builder.HasMany(c => c.Options)

@@ -12,7 +12,12 @@ public static class MatchMapper
         return new MatchResponse(
             match.Id,
             match.GameId,
-            match.Game?.GameModule ?? string.Empty,
+            match.GameModule,
+            match.GameVersion,
+            match.EngineVersion,
+            match.MinPlayers,
+            match.MaxPlayers,
+            match.MaxDuration,
             match.OwnerId,
             match.CreatorUserId,
             isPlayer ? match.Revision : null,
@@ -37,14 +42,19 @@ public static class MatchMapper
                     participant.AbandonedAt))
                 .ToList(),
             match.Configurations
-                .OrderBy(setting => setting.GameConfiguration.Configuration.Order)
-                .ThenBy(setting => setting.GameConfiguration.Configuration.Name)
+                .OrderBy(setting => setting.Order)
+                .ThenBy(setting => setting.Name)
                 .Select(setting => new MatchConfigurationResponse(
                     setting.Id,
                     setting.GameConfigurationId,
-                    setting.GameConfiguration.ConfigId,
-                    setting.GameConfiguration.Configuration.Name,
-                    setting.Value))
+                    setting.ConfigId,
+                    setting.Name,
+                    setting.Value,
+                    setting.DisplayName,
+                    setting.DataType,
+                    setting.Order,
+                    setting.OptionName,
+                    setting.OptionDisplayName))
                 .ToList());
     }
 }

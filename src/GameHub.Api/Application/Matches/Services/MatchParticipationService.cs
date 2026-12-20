@@ -1,6 +1,7 @@
 namespace GameHub.Application.Matches.Services;
 
 using GameHub.Application.Common.Interfaces;
+using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 public sealed class MatchParticipationService(
     AppDbContext context,
     MatchLifecycleService lifecycle,
+    IServiceProvider serviceProvider,
     IMatchGroupManager groupManager,
     IPasswordHasher<Game> passwordHasher)
 {
@@ -53,7 +55,10 @@ public sealed class MatchParticipationService(
         var user = await context.HubUsers.FindAsync([userId], cancellationToken);
         if (user is null)
             return MatchOperationResult.Failure(MatchError.UserNotFound);
-        if (match.AddPlayer(user, request.Seat) is null)
+        var engine = serviceProvider.GetGameEngine(match);
+        if (engine is null)
+            return MatchOperationResult.Failure(MatchError.GameUnavailable);
+        if (match.AddPlayer(user, engine, request.Seat) is null)
             return MatchOperationResult.Failure(MatchError.SeatUnavailable);
 
         return await lifecycle.SaveAdmissionAsync(match, userId, transaction, cancellationToken);

@@ -7,6 +7,11 @@ public record MatchResponse(
     int Id,
     int GameId,
     string GameModule,
+    int GameVersion,
+    int EngineVersion,
+    int MinPlayers,
+    int? MaxPlayers,
+    TimeSpan? MaxDuration,
     int? OwnerId,
     int? CreatorUserId,
     int? Revision,
@@ -41,7 +46,12 @@ public record MatchConfigurationResponse(
     int GameConfigurationId,
     int ConfigId,
     string Name,
-    string Value
+    string Value,
+    string DisplayName,
+    ConfigurationDataType DataType,
+    int Order,
+    string? OptionName,
+    string? OptionDisplayName
 );
 
 public record CreateCustomMatchRequest(

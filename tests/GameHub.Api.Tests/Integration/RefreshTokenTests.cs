@@ -141,7 +141,7 @@ public class RefreshTokenTests : IAsyncLifetime
     {
         await using var setup = _database.NewContext();
         var creator = await setup.HubUsers.SingleAsync(Cancellation);
-        var match = Match.CreateCustom(new Game(), creator, requestedSeat: 2);
+        var match = Match.TryCreateCustom(new Game(), creator, new FakeInternalGame(), requestedSeat: 2)!;
         setup.Matches.Add(match);
         await setup.SaveChangesAsync(Cancellation);
         match.LinkInitialOwner();

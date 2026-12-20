@@ -14,5 +14,6 @@ public static class RejectionCodes
     public const string UnknownAction = "core.unknown_action";
     public const string InvalidPayload = "core.invalid_payload";
     public const string Conflict = "core.conflict";
+    public const string GameUnavailable = "core.game_unavailable";
     public const string Internal = "core.internal";
 }

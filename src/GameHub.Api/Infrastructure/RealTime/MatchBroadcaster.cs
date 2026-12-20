@@ -4,6 +4,7 @@ using GameHub.Domain.Matches;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.Services;
 using GameHub.Application.Realtime.DTOs;
+using GameHub.Application.Realtime.Contracts;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Presentation.RealTime;
@@ -23,9 +24,13 @@ public sealed class MatchBroadcaster(
     /// <summary>
     /// DTO con estado vigente de la partida, o null si aún no hay estado que exponer (partida Pending/cancelada).
     /// </summary>
-    public async Task<GameStateUpdatedDTO?> BuildMatchStateAsync(Match match, CancellationToken ct)
+    public Task<GameStateUpdatedDTO?> BuildMatchStateAsync(Match match, CancellationToken ct)
+        => BuildMatchStateAsync(match, _serviceProvider.GetGameEngine(match), ct);
+
+    private static async Task<GameStateUpdatedDTO?> BuildMatchStateAsync(Match match, IInternalGame? game, CancellationToken ct)
     {
-        var game = _serviceProvider.GetRequiredKeyedService<IInternalGame>(match.Game.GameModule);
+        if (game is null || match.Status is MatchStatus.Pending or MatchStatus.Canceled)
+            return null;
 
         var snapshot = await game.GetSnapshotAsync(match, ct);
         if (snapshot is null)
@@ -70,7 +75,14 @@ public sealed class MatchBroadcaster(
 
     public async Task SendSnapshotToConnectionAsync(Match match, string connectionId, CancellationToken ct)
     {
-        var matchState = await BuildMatchStateAsync(match, ct);
+        var game = _serviceProvider.GetGameEngine(match);
+        if (game is null)
+        {
+            await RejectAsync(connectionId, RejectionCodes.GameUnavailable, "La versión del juego no está disponible.", ct);
+            return;
+        }
+
+        var matchState = await BuildMatchStateAsync(match, game, ct);
         if (matchState is null)
             return;
 

@@ -18,6 +18,12 @@ public sealed class Match
 
     public int Id { get; private set; }
     public int GameId { get; private set; }
+    public string GameModule { get; private set; } = "";
+    public int GameVersion { get; private set; }
+    public int EngineVersion { get; private set; }
+    public int MinPlayers { get; private set; }
+    public int? MaxPlayers { get; private set; }
+    public TimeSpan? MaxDuration { get; private set; }
     public Game Game { get; private set; } = null!;
     public bool IsCustomMatch { get; private set; }
     public int? CreatorUserId { get; private set; }
@@ -39,12 +45,13 @@ public sealed class Match
     public bool IsPending => Status == MatchStatus.Pending;
     public bool IsStarted => Status == MatchStatus.Started;
     public bool IsClosed => Status is MatchStatus.Finished or MatchStatus.Canceled;
-    public bool IsFull => Game.MaxPlayers is int maximum && PlayerCount >= maximum;
+    public bool IsFull => MaxPlayers is int maximum && PlayerCount >= maximum;
 
     private int PlayerCount => _participants.Count(participant => participant.IsPlayer);
 
-    public static Match CreateCustom(
-        Game game, User creator, MatchVisibility visibility = MatchVisibility.Public,
+    public static Match? TryCreateCustom(
+        Game game, User creator, IMatchSeatRules seatRules,
+        MatchVisibility visibility = MatchVisibility.Public,
         int? requestedSeat = null, string? passwordHash = null,
         IEnumerable<(GameConfiguration Setting, string Value)>? configurations = null)
     {
@@ -59,23 +66,28 @@ public sealed class Match
         {
             Game = game,
             GameId = game.Id,
+            GameModule = game.GameModule,
+            GameVersion = game.Version,
+            EngineVersion = game.EngineVersion,
+            MinPlayers = game.MinPlayers,
+            MaxPlayers = game.MaxPlayers,
+            MaxDuration = game.MaxDuration,
             IsCustomMatch = true,
             CreatorUserId = creator.Id,
             Visibility = visibility,
             PasswordHash = visibility == MatchVisibility.Private ? passwordHash : null,
             JoinCode = Guid.NewGuid().ToString("N")
         };
-        if (match.AddPlayer(creator, requestedSeat) is null)
-            throw new ArgumentOutOfRangeException(nameof(requestedSeat));
 
         foreach (var (setting, value) in configurations ?? [])
         {
-            if (setting.GameId != game.Id || match._configurations.Any(item => item.GameConfigurationId == setting.Id))
+            if (setting.GameId != game.Id || setting.Configuration.Scope != ConfigurationScope.Match
+                || match._configurations.Any(item => item.GameConfigurationId == setting.Id))
                 throw new ArgumentException("Configuración inválida o repetida.", nameof(configurations));
 
             match._configurations.Add(new MatchConfiguration(match, setting, value));
         }
-        return match;
+        return match.AddPlayer(creator, seatRules, requestedSeat) is null ? null : match;
     }
 
     // El id del participante se genera al insertar la sala y su creador.
@@ -90,23 +102,17 @@ public sealed class Match
 
     public bool IsOwner(int userId) => Owner is { IsPlayer: true } owner && owner.UserId == userId;
 
-    public Participant? AddPlayer(User user, int? requestedSeat = null)
+    public Participant? AddPlayer(User user, IMatchSeatRules seatRules, int? requestedSeat = null)
     {
         if (!IsPending || IsFull || _participants.Any(player => player.UserId == user.Id))
             return null;
 
-        var occupiedSeats = _participants.Select(player => player.Seat).ToHashSet();
-        var availableSeat = requestedSeat ?? 1;
-        if (requestedSeat is null)
-        {
-            while (occupiedSeats.Contains(availableSeat))
-                availableSeat++;
-        }
-
-        if (availableSeat < 1 || availableSeat > Game.MaxPlayers || occupiedSeats.Contains(availableSeat))
+        var seat = requestedSeat ?? seatRules.GetNextAvailableSeat(this);
+        if (seat is null or < 1 || _participants.Any(player => player.Seat == seat)
+            || !seatRules.IsSeatAvailable(this, seat.Value))
             return null;
 
-        var player = new Participant(this, user, availableSeat);
+        var player = new Participant(this, user, seat.Value);
         _participants.Add(player);
         return player;
     }
@@ -133,13 +139,13 @@ public sealed class Match
 
     public bool CanStart()
     {
-        if (!IsPending || PlayerCount < Game.MinPlayers || PlayerCount > Game.MaxPlayers)
+        if (!IsPending || PlayerCount < MinPlayers || PlayerCount > MaxPlayers)
             return false;
 
         var occupiedSeats = new HashSet<int>();
         foreach (var player in _participants.Where(participant => participant.IsPlayer))
         {
-            if (player.Seat is not int seat || seat < 1 || seat > Game.MaxPlayers || !occupiedSeats.Add(seat))
+            if (player.Seat is not int seat || seat < 1 || !occupiedSeats.Add(seat))
                 return false;
         }
         return true;

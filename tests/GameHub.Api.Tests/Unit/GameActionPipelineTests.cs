@@ -35,7 +35,7 @@ public class GameActionPipelineTests : IAsyncLifetime
         _broadcaster = new FakeMatchBroadcaster();
         _context = _db.NewContext();
 
-        var game = new Game { Name = "fake", DisplayName = "fake", Slug = "fake", GameModule = Module, MinPlayers = 2 };
+        var game = new Game { Name = "fake", DisplayName = "fake", Slug = "fake", GameModule = Module, Version = 3, EngineVersion = 0, MinPlayers = 2 };
         _context.Games.Add(game);
         await _context.SaveChangesAsync();
 
@@ -43,8 +43,8 @@ public class GameActionPipelineTests : IAsyncLifetime
         _context.HubUsers.AddRange(users);
         await _context.SaveChangesAsync();
 
-        _match = Match.CreateCustom(game, users[0]);
-        _match.AddPlayer(users[1]);
+        _match = Match.TryCreateCustom(game, users[0], new FakeInternalGame())!;
+        _match.AddPlayer(users[1], new FakeInternalGame());
         _context.Matches.Add(_match);
         await _context.SaveChangesAsync();
         _match.LinkInitialOwner();
@@ -81,7 +81,7 @@ public class GameActionPipelineTests : IAsyncLifetime
         JsonElement? payload = null)
     {
         var serviceProvider = new ServiceCollection()
-            .AddKeyedSingleton<IInternalGame>(Module, (_, _) => game)
+            .AddKeyedSingleton<IInternalGame>(new GameEngineKey(Module, 0), (_, _) => game)
             .BuildServiceProvider();
 
         // El match se carga con el MISMO contexto del pipeline: si no, el pipeline
@@ -229,10 +229,11 @@ public class GameActionPipelineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Execute_WhenUnknownModule_RejectsWithCoreInternal()
+    public async Task Execute_WhenVersionUnavailable_RejectsWithoutChangingGame()
     {
-        // No registramos el módulo "fake": GetRequiredKeyedService falla.
-        var serviceProvider = new ServiceCollection().BuildServiceProvider();
+        var serviceProvider = new ServiceCollection()
+            .AddKeyedSingleton<IInternalGame>(new GameEngineKey(Module, 1), new FakeInternalGame())
+            .BuildServiceProvider();
 
         await using var pipelineContext = _db.NewContext();
         var match = await pipelineContext.Matches
@@ -244,7 +245,9 @@ public class GameActionPipelineTests : IAsyncLifetime
 
         await pipeline.ExecuteAsync(match, _participants[0].UserId, ConnId, "X", default(JsonElement), default);
 
-        Assert.Equal(RejectionCodes.Internal, Assert.Single(_broadcaster.Rejections).Code);
+        Assert.Equal(RejectionCodes.GameUnavailable, Assert.Single(_broadcaster.Rejections).Code);
+        Assert.Equal(1, match.Revision);
+        Assert.Empty(_broadcaster.StateBroadcasts);
     }
 
     // ── Concurrencia ─────────────────────────────────────────────

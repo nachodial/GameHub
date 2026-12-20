@@ -55,6 +55,39 @@ public sealed class FakeInternalGame : IInternalGame
     public Func<Match, CancellationToken, Task>? InitializeGame { get; init; }
     public bool Initialized { get; private set; }
     public bool SupportsPlayerLimits(int minimum, int? maximum) => true;
+    public Func<Match, bool>? ValidateConfiguration { get; init; }
+    public int[]? Seats { get; init; }
+
+    public bool SupportsConfiguration(Match match) => ValidateConfiguration?.Invoke(match) ?? true;
+
+    public bool IsSeatAvailable(Match match, int seat)
+    {
+        if (match.Participants.Any(player => player.Seat == seat))
+            return false;
+
+        return Seats?.Contains(seat) ?? (seat > 0 && !(seat > match.MaxPlayers));
+    }
+
+    public int? GetNextAvailableSeat(Match match)
+    {
+        if (Seats is not null)
+        {
+            foreach (var seat in Seats)
+            {
+                if (IsSeatAvailable(match, seat))
+                    return seat;
+            }
+            return null;
+        }
+
+        for (var seat = 1; seat <= match.Participants.Count + 1; seat++)
+        {
+            if (IsSeatAvailable(match, seat))
+                return seat;
+        }
+        return null;
+    }
+
     public bool HasValidSeats(Match match) => true;
     public GameActionContext? LastAction { get; private set; }
 

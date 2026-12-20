@@ -7,7 +7,7 @@ El [refinamiento](REFINAMIENTO.md) describe las reglas de la entrega. La API ace
 | Operación | Contrato |
 |---|---|
 | `POST /api/matches/custom` | Crea una sala con el solicitante como dueño. Devuelve 201. `visibility` admite pública (0) o privada (1), con contraseña obligatoria para la privada. |
-| `POST /api/matches/{id}/join` | Con `type: 0` ingresa como jugador. Si se omite `seat`, toma el menor libre. En una privada se exige `password` para un nuevo ingreso. |
+| `POST /api/matches/{id}/join` | Con `type: 0` ingresa como jugador. Si se omite `seat`, el motor lo elige. En 4 en línea toma el menor libre. En una privada se exige `password` para un nuevo ingreso. |
 | `POST /api/matches/join-by-code/{joinCode}` | Mismo cuerpo. El código sustituye la contraseña. El enlace del cliente sigue siendo `/join?code={joinCode}`. |
 | `POST /api/matches/{id}/start` | Sin cuerpo. Solo el dueño desde el mínimo. También sirve para reintentar si falla el motor. |
 | `POST /api/matches/{id}/cancel` | Sin cuerpo. Dueño o admin en espera y solo admin en curso. Cierra sin ganador. |
@@ -46,9 +46,9 @@ Cada motor implementa `IInternalGame.HandleAbandonmentAsync`. Recibe al particip
 
 ### Cambios en el dominio
 
-`Match` es la raíz del agregado. Usá `Match.CreateCustom` para crear una sala y `AddPlayer`, `RemoveParticipant`, `RecordAbandonment`, `MarkStarted`, `ApplyGameChange` y `CancelMatch` para modificarla. Las vistas de participantes y configuraciones reflejan los cambios de la partida y solo permiten lectura. EF Core materializa ambas listas mediante sus campos privados.
+`Match` es la raíz del agregado. Usá `Match.TryCreateCustom` para crear una sala y `AddPlayer`, `RemoveParticipant`, `RecordAbandonment`, `MarkStarted`, `ApplyGameChange` y `CancelMatch` para modificarla. Las vistas de participantes y configuraciones reflejan los cambios de la partida y solo permiten lectura. EF Core materializa ambas listas mediante sus campos privados.
 
-Al crear la sala, el primer guardado genera el id del participante. `LinkInitialOwner` vincula ese id al dueño dentro de la misma transacción. Para modificar una partida existente, cargá el juego y los participantes bajo el bloqueo de sala. El motor comprueba los límites y los asientos específicos del juego. La aplicación confirma la transacción antes de notificar.
+Al crear la sala, el primer guardado genera el id del participante. `LinkInitialOwner` vincula ese id al dueño dentro de la misma transacción. Para modificar una partida existente, cargá los participantes y las configuraciones de la partida bajo el bloqueo de sala. El motor comprueba los límites y los asientos específicos del juego. La aplicación confirma la transacción antes de notificar.
 
 ### Cambios para clientes
 
@@ -66,6 +66,58 @@ Se conservó el historial de EF Core. La migración incremental `MatchOwnershipA
 Las partidas anteriores mantienen la marca de personalizada según su dueño al migrar. Los datos históricos desconocidos, como el creador original, quedan nulos. Las nuevas contraseñas de sala usan Identity. Para volver a ingresar por contraseña en salas privadas de desarrollo creadas con el formato anterior, recreá esas salas. Los enlaces pendientes siguen funcionando. Evitá registrar la ruta de invitación en el proxy.
 
 Ejecutá `dotnet test GameHub.slnx -m:1` con PostgreSQL local disponible. Las pruebas crean y eliminan bases propias con prefijo `gamehub_tests_`. Se usa la conexión local de `appsettings.Development.json` o, si está definido, `POSTGRES_PASSWORD` para el usuario postgres en localhost. Se requieren permisos de creación de bases. La cobertura de esta etapa incluye servicios, rutas registradas, activación del hub y concurrencia en PostgreSQL. La sesión completa con clientes HTTP y SignalR corresponde a la etapa 3.
+
+## Motores y configuración · Etapa 2
+
+La sala fija `gameModule`, `gameVersion`, `engineVersion`, `minPlayers`, `maxPlayers` y `maxDuration` al crearse. El listado y el detalle devuelven esos campos. Cambiar u ocultar el juego después permite seguir jugando con las reglas originales. La duración se conserva como dato y no activa un vencimiento.
+
+### Configuraciones de la sala
+
+En `POST /api/matches/custom`, usá el identificador del vínculo que devuelve el juego en `configurations[].id`. Para `Select`, enviá como texto el ID de una opción de esa configuración. Por ejemplo, si el vínculo es 12 y la opción es 37, el cuerpo puede ser el siguiente.
+
+```json
+{
+  "gameId": 1,
+  "visibility": 0,
+  "configurations": [{ "gameConfigurationId": 12, "value": "37" }]
+}
+```
+
+Cada valor enviado tiene prioridad sobre su predeterminado. Si falta el valor, se usa el predeterminado incluso en configuraciones obligatorias. Sin ninguno de los dos, una opcional queda fuera de la respuesta y una obligatoria impide la creación. Se rechazan valores inválidos, repetidos, de otro juego o de ámbito de usuario. La validación del cuerpo puede devolver `ValidationProblem`. La validación de las reglas de configuración devuelve HTTP 400 con `InvalidSettings`.
+
+La respuesta de partida y las consultas de `/api/match-configurations` incluyen los valores efectivos, también los predeterminados. Se agregan `displayName`, `dataType`, `order`, `optionName` y `optionDisplayName`. Los dos últimos corresponden a la opción elegida en un `Select`. Para mostrar la selección histórica usá esos campos. Los identificadores originales pueden haber dejado de existir en el catálogo.
+
+Solo se pueden asociar configuraciones de ámbito `Match` a un juego. En desarrollo, la carga de ejemplo vincula `board-theme` al crear 4 en línea y respeta su desvinculación en arranques posteriores. Para cambiar una definición vinculada a ámbito de usuario, desvinculala primero. Al reemplazar opciones se conservan los IDs de las que mantienen su nombre técnico. Para usar una opción nueva como predeterminada, guardala primero y asigná como `defaultValue` el ID generado en texto.
+
+### Motores y errores
+
+En el catálogo, `version` identifica la revisión publicada del juego. La partida conserva ese dato en `gameVersion`. La combinación de `gameModule` y `engineVersion` selecciona el motor. Cada partida usa la combinación que guardó al crearse.
+
+En `POST /api/games` y `PUT /api/games/{id}` hay que enviar `engineVersion` como entero no negativo. En `PATCH` se puede actualizar cualquiera de las dos versiones por separado. Por ejemplo, para publicar una revisión del juego que siga usando el mismo motor, enviá solo la versión de catálogo.
+
+```http
+PATCH /api/games/1
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{"version": 5}
+```
+
+Si el juego usaba `connect-four` con `engineVersion` 1, las salas nuevas tendrán `gameVersion` 5 y seguirán usando el motor 1. Un cambio de predeterminados ya soportados tampoco requiere otro registro en la API. Al incorporar una configuración opcional, mantené el comportamiento anterior cuando falte en las partidas existentes.
+
+Para reglas o formatos de estado incompatibles, registrá la nueva implementación de `IInternalGame` en `GameConnectionExtensions` con su propia `GameEngineKey`. Conservá las implementaciones anteriores mientras se necesiten, incluida la lectura de tableros finales.
+
+El catálogo permite publicar un juego sin motor compatible. La creación requiere un juego visible, interno y disponible. El motor valida los límites, las combinaciones de configuración y los asientos. Puede ofrecer asientos no consecutivos. El agregado impide duplicados y controla el cupo. La aplicación guarda los cambios del motor antes de emitir eventos.
+
+Si falta la versión exacta, las operaciones HTTP que la requieren devuelven 400 con `GameUnavailable`. El hub de juego envía `ActionRejected` con `core.game_unavailable` al jugar o pedir el estado. La partida se conserva intacta. Si la versión existe y falla su inicialización, se mantiene el comportamiento de `MatchStartFailed` de la etapa 1.
+
+### Migración de partidas existentes
+
+`SeparateEngineVersion` se aplica después de `FreezeMatchSettings`. Inicializa `Games.EngineVersion` con la versión del catálogo y `Matches.EngineVersion` con la versión guardada en cada sala. Así conserva la selección de motor anterior aunque el catálogo haya cambiado. Al revertirla se pierden las versiones de motor independientes y la aplicación anterior vuelve a resolver por versión de catálogo.
+
+La migración incremental `FreezeMatchSettings` conserva la referencia al juego y elimina la clave foránea desde los valores históricos hacia los vínculos editables del catálogo. La API la aplica al arrancar. Las pruebas la ejecutan en bases descartables, tanto vacías como con datos de la versión anterior.
+
+Para partidas previas se copian el juego y las etiquetas disponibles al migrar. Se respetan los valores guardados sin inventar predeterminados históricos. Si ya faltaba una opción, su ID permanece en `value` y sus etiquetas quedan nulas. Para revertir la migración deben existir de nuevo los vínculos referenciados por las partidas. La reversión descarta los datos históricos agregados en esta etapa.
 
 ## Filosofía
 

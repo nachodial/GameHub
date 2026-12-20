@@ -92,6 +92,9 @@ public class ConfigurationService(AppDbContext context, ConfigurationValueValida
         if (await NameExistsAsync(nextScope, nextName, configId))
             return Results.Conflict("Ya existe una configuración con ese nombre para el scope indicado.");
 
+        if (await HasIncompatibleScopeAsync(configId, nextScope))
+            return Results.Conflict("La configuración está asociada a un juego y debe conservar el ámbito de partida.");
+
         if (request.Scope.HasValue)
             configuration.Scope = request.Scope.Value;
         if (request.Name is not null)
@@ -130,6 +133,9 @@ public class ConfigurationService(AppDbContext context, ConfigurationValueValida
         if (await NameExistsAsync(request.Scope, request.Name, configId))
             return Results.Conflict("Ya existe una configuración con ese nombre para el scope indicado.");
 
+        if (await HasIncompatibleScopeAsync(configId, request.Scope))
+            return Results.Conflict("La configuración está asociada a un juego y debe conservar el ámbito de partida.");
+
         configuration.Scope = request.Scope;
         configuration.Name = request.Name;
         configuration.DisplayName = request.DisplayName;
@@ -140,9 +146,7 @@ public class ConfigurationService(AppDbContext context, ConfigurationValueValida
         configuration.DataType = request.DataType;
         configuration.Validation = ToValidation(request.Validation);
 
-        configuration.Options.Clear();
-        foreach (var option in ToOptions(request.Options))
-            configuration.Options.Add(option);
+        ReplaceOptions(configuration, request.Options);
 
         if (!IsValidConfigurationState(configuration, out var error))
             return Results.BadRequest(new { error });
@@ -163,6 +167,9 @@ public class ConfigurationService(AppDbContext context, ConfigurationValueValida
 
         return Results.NoContent();
     }
+
+    private async Task<bool> HasIncompatibleScopeAsync(int configId, ConfigurationScope scope)
+        => scope != ConfigurationScope.Match && await _context.GameConfigurations.AnyAsync(setting => setting.ConfigId == configId);
 
     private Task<bool> NameExistsAsync(ConfigurationScope scope, string name, int? excludedId = null)
     {
@@ -187,36 +194,41 @@ public class ConfigurationService(AppDbContext context, ConfigurationValueValida
             return false;
         }
 
-        if (!string.IsNullOrEmpty(configuration.DefaultValue))
+        if (configuration.DefaultValue is not null)
         {
-            if (configuration.DataType == ConfigurationDataType.Select)
-                return SelectDefaultValueIsValid(configuration, out error);
+            if (string.IsNullOrWhiteSpace(configuration.DefaultValue))
+            {
+                error = "El valor predeterminado no puede estar vacío.";
+                return false;
+            }
 
             var validator = _validatorFactory.Get(configuration.DataType);
-            if (!validator.IsValid(configuration, configuration.DefaultValue, out error))
-                return false;
+            return validator.IsValid(configuration, configuration.DefaultValue, out error);
         }
 
         error = null;
         return true;
     }
 
-    private static bool SelectDefaultValueIsValid(Configuration configuration, out string? error)
+    private static void ReplaceOptions(Configuration configuration, IReadOnlyCollection<ConfigurationOptionRequest>? requests)
     {
-        if (configuration.Options.Any(o => o.Id == 0))
+        // Conservar el id de las opciones que mantienen su nombre técnico.
+        var replacements = ToOptions(requests).ToDictionary(option => option.Name);
+        foreach (var option in configuration.Options.ToList())
         {
-            error = "Para configuraciones Select, DefaultValue debe setearse luego de crear la configuración usando el id de una opción.";
-            return false;
+            if (!replacements.Remove(option.Name, out var replacement))
+            {
+                configuration.Options.Remove(option);
+                continue;
+            }
+
+            option.DisplayName = replacement.DisplayName;
+            option.Description = replacement.Description;
+            option.Order = replacement.Order;
         }
 
-        if (!configuration.Options.Any(o => o.Id.ToString() == configuration.DefaultValue))
-        {
-            error = "DefaultValue debe ser el id de una opción válida.";
-            return false;
-        }
-
-        error = null;
-        return true;
+        foreach (var option in replacements.Values)
+            configuration.Options.Add(option);
     }
 
     private static ConfigurationValidation? ToValidation(ConfigurationValidationRequest? request)

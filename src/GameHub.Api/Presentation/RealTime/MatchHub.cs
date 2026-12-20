@@ -6,6 +6,7 @@ using GameHub.Application.Matches.Services;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
 using GameHub.Infrastructure.Extensions;
+using GameHub.Application.GameEngines;
 using GameHub.Infrastructure.RealTime;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -13,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 
 [Authorize]
 public class MatchHub(
-    GameActionDispatcher dispatcher,
+    GameActionPipeline pipeline,
     IMatchBroadcaster broadcaster,
     AppDbContext context,
     ILogger<MatchHub> logger
@@ -21,7 +22,6 @@ public class MatchHub(
 {
     private const string MatchIdKey = "matchId";
 
-    private readonly GameActionDispatcher _dispatcher = dispatcher;
     private readonly IMatchBroadcaster _broadcaster = broadcaster;
     private readonly AppDbContext _context = context;
 
@@ -64,7 +64,7 @@ public class MatchHub(
         var matchId = (int)Context.Items[MatchIdKey]!;
 
         var match = await _context.Matches
-            .Include(match => match.Game)
+            .Include(match => match.Configurations)
             .Include(match => match.Participants)
             .FirstOrDefaultAsync(match => match.Id == matchId, Context.ConnectionAborted);
 
@@ -78,7 +78,7 @@ public class MatchHub(
             return;
         }
 
-        await _dispatcher.HandleActionAsync(match, Context.User!.GetUserId(), Context.ConnectionId, actionType, payload, Context.ConnectionAborted);
+        await pipeline.ExecuteAsync(match, Context.User!.GetUserId(), Context.ConnectionId, actionType, payload, Context.ConnectionAborted);
     }
 
     public Task RequestSnapshot() => SendSnapshotAsync((int)Context.Items[MatchIdKey]!, Context.ConnectionAborted);
@@ -86,7 +86,7 @@ public class MatchHub(
     private async Task SendSnapshotAsync(int matchId, CancellationToken cancellationToken)
     {
         var match = await _context.Matches
-            .Include(match => match.Game)
+            .Include(match => match.Configurations)
             .Include(match => match.Participants)
             .FirstOrDefaultAsync(match => match.Id == matchId, cancellationToken);
 

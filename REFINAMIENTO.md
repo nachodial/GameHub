@@ -1,8 +1,8 @@
 # GameHub · Refinamiento de la primera entrega
 
-**Estado del refinamiento** — Cerrado el 19 de diciembre de 2026 tras seis bloques de preguntas. Implementación pendiente.
+**Estado del refinamiento** — Etapas 1 y 2 implementadas. La sección 8 incorpora las decisiones del 20 de diciembre de 2026.
 
-**Próxima iteración** — Implementar la etapa 1 de partidas y la rotación atómica del refresh token. Las etapas 2 y 3 quedan diseñadas para después. El recorrido de referencia es 4 en línea 1 contra 1 con invitados.
+**Pendiente** — Etapa 3 de sincronización y recuperación. El recorrido de referencia es 4 en línea 1 contra 1 con invitados.
 
 Este documento consolida las respuestas del usuario. Para el alcance de esta entrega, las aclaraciones finales prevalecen sobre las propuestas de [RELEVAMIENTO.md](RELEVAMIENTO.md). En particular, **un fallo del motor conserva la plaza** y **al iniciar se invalida el enlace incluso para los miembros**.
 
@@ -23,7 +23,7 @@ Este documento consolida las respuestas del usuario. Para el alcance de esta ent
 - Solo partidas personalizadas con dueño. Un invitado puede crear y jugar. La identidad de juego sigue siendo `User.Id`, también al registrar una cuenta.
 - Persistir por separado el origen de la partida, el usuario creador y el dueño actual. El origen y el creador sobreviven a la transferencia. El dueño debe ser jugador de esa misma partida. Al cancelar por falta de jugadores puede quedar sin dueño.
 - Distinguir el identificador del participante del identificador de usuario al autorizar. Hoy `Match.OwnerId` apunta a `Participant.Id`.
-- El creador ocupa la primera plaza de jugador. Puede elegir asiento, igual que quien ingresa. Si lo omite, asignar el menor libre válido. Rechazar la elección ocupada o inválida sin sustituirla. En 4 en línea se requieren exactamente los asientos 1 y 2. Juega primero el 1, aunque haya ingresado después.
+- El creador ocupa la primera plaza de jugador. Puede elegir asiento, igual que quien ingresa. Si lo omite, el motor elige el asiento disponible. En 4 en línea elige el menor libre válido. Rechazar la elección ocupada o inválida sin sustituirla. En 4 en línea se requieren exactamente los asientos 1 y 2. Juega primero el 1, aunque haya ingresado después.
 - Un usuario puede jugar en varias partidas simultáneas. Dentro de cada partida solo puede tener una participación. Mantener las restricciones únicas de usuario y asiento por partida.
 - Excluir el ingreso de espectadores en esta entrega, incluso por invitación. Si el modelo conserva ese tipo, un espectador carece de asiento, no suma al cupo, no hereda la propiedad y su salida nunca implica rendición.
 - Admitir `Public` y `Private`. Rechazar `FriendsOnly` en la creación. Exigir juego visible y motor interno disponible. Ocultar el juego posteriormente no interrumpe salas existentes.
@@ -79,7 +79,7 @@ Un administrador que participa tiene los mismos derechos de jugador o dueño que
 ## 5. Concurrencia, persistencia y notificaciones
 
 1. Usar un bloqueo transaccional breve por partida en PostgreSQL para cambios de sala e inicio. Resolver según el orden de confirmación. Revalidar los datos bajo el bloqueo, incluidos código, propiedad, cupo y asiento cuando correspondan.
-2. Si dos ingresos compiten, reasignar al menor asiento disponible solo si el solicitante no eligió uno. Respetar el asiento explícito o rechazar el ingreso.
+2. Si dos ingresos compiten, pedir al motor el siguiente asiento disponible solo si el solicitante no eligió uno. Respetar el asiento explícito o rechazar el ingreso.
 3. Asegurar que la creación con dueño, la transferencia y los cambios de sala se confirmen completos. Si el inicio tiene éxito, confirmar juntos la última plaza, la instancia, el estado y la revisión. Respetar la excepción de fallo del motor de la sección 3.
 4. Usar concurrencia optimista para jugadas. Mantener la revisión de juego independiente de los cambios de sala. Una acción válida incrementa una vez la revisión, incluida una jugada ganadora. Un rechazo no modifica tablero ni revisión.
 5. Registrar cada abandono una sola vez por participante. Si el juego sigue, incrementar la revisión y bloquear nuevas jugadas de quien abandonó. Coordinar jugada, abandono y cancelación para que solo prevalezca un cierre. En conflicto, descartar cambios locales fallidos y volver a evaluar sobre datos confirmados. No deducir éxito de una entidad modificada en memoria.
@@ -108,17 +108,21 @@ Cubrir token vencido o revocado, fallo al guardar el reemplazo y la interacción
 - [ ] Lanzar dos refresh simultáneos con la misma cookie y comprobar un éxito, un 401 sin alterar la cookie y un solo reemplazo válido. Si falla el guardado, no emitir cookie ni dejar un consumo parcial.
 - [ ] Documentar cambios incompatibles, estrategia de migraciones, pruebas ejecutadas y limitaciones. El recorrido extremo a extremo de HTTP y SignalR, Release y la imagen Docker quedan fuera de la condición de cierre.
 
-## 8. Diseño pendiente para etapas posteriores
+## 8. Motores y sincronización
 
 ### Etapa 2 · Contrato de motores y configuración
 
-**Decisión confirmada** — Fijar módulo, versión y valores efectivos, incluidos los predeterminados, **al crear la sala**. Los cambios de catálogo solo afectarán a salas nuevas, incluso si una sala anterior sigue esperando jugadores.
+**Decisión confirmada** — Fijar módulo, versión de catálogo, versión de motor y valores efectivos, incluidos los predeterminados, **al crear la sala**. Los cambios de catálogo solo afectarán a salas nuevas, incluso si una sala anterior sigue esperando jugadores.
 
-Diseño propuesto para desarrollar después de la etapa 1
+**Decisiones de la etapa 2**
 
-- La plataforma coordina identidad, permisos, participación, transacciones, revisiones y distribución de resultados. Cada motor define asientos compatibles, jugadas, turnos, condiciones de fin y resultado del abandono según sus reglas.
-- Resolver ámbito, obligatoriedad, valores enviados y predeterminados durante la creación. Conservar una representación estable de las opciones y reglas necesarias para iniciar y recuperar partidas anteriores.
-- Definir cómo localizar versiones anteriores del motor y comprobar que editar el catálogo no cambia una sala pendiente ni una partida en curso. Posponer equipos, otros juegos y ejecución externa.
+- `Game.Version` identifica la revisión de catálogo y se conserva en `Match.GameVersion`. El par `(GameModule, EngineVersion)` identifica las reglas ejecutables. Varias revisiones del catálogo pueden compartir un motor. Los rebalanceos y las configuraciones opcionales compatibles permiten conservar la versión del motor. Si una opción nueva falta en una partida anterior, el motor debe mantener el comportamiento previo. El catálogo puede contener juegos visibles sin motor disponible. Al crear la sala se exige un motor interno compatible con los cupos y las configuraciones efectivas.
+- Conservar en la API las implementaciones necesarias para las partidas anteriores. Si falta la versión exacta, informar el error y dejar intacta la partida. Esta situación se distingue de una excepción al inicializar un motor disponible, que conserva la plaza según la sección 3.
+- El catálogo propone mínimo y máximo de jugadores. El motor valida los límites, elige el asiento automático, verifica los solicitados y comprueba la composición antes de iniciar. El cupo limita la cantidad de jugadores. Los identificadores de asiento pueden ser positivos y no consecutivos. La partida garantiza cupo, pertenencia y unicidad.
+- El adaptador del juego conserva el acceso a EF Core. Cada motor decide turnos, acciones, resultados y consecuencias de abandono. La aplicación gestiona transacciones, revisiones y notificaciones.
+- Los juegos solo admiten configuraciones de ámbito `Match`. Para cada una se valida el valor enviado o, en su ausencia, el predeterminado. Si faltan ambos, se rechaza una obligatoria y se omite una opcional. Un valor explícito inválido siempre se rechaza. El motor puede validar combinaciones antes del primer guardado.
+- Conservar módulo, ambas versiones, cupos, duración y valores efectivos. Para cada valor guardar identificadores de origen, nombre técnico, etiqueta, tipo y orden. En `Select` conservar el ID como texto y guardar además nombre técnico y etiqueta de la opción elegida. Editar o desvincular configuraciones solo afecta a salas nuevas.
+- Quedan fuera los vencimientos, equipos, otros juegos y ejecución externa. El [contrato y las notas de migración](readme.md) describen el comportamiento de la API.
 
 ### Etapa 3 · Sincronización y recuperación
 
