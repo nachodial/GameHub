@@ -4,6 +4,8 @@ Las [decisiones de diseño](docs/decisiones.md) explican las reglas vigentes y l
 
 ## Partidas y concurrencia
 
+- [ ] Incorporar la elección manual como regla de sala que el creador puede habilitar. Por defecto el motor asigna el asiento. Con la regla habilitada, permitir elegir un lugar libre al ingresar o cambiar el propio en espera. El motor define los lugares válidos y su relación con los equipos. Validar la disponibilidad bajo el bloqueo de la partida y notificar los cambios a la sala.
+- [ ] Definir cómo se coordina la elección con el inicio automático al completar el cupo, también para ingresos por invitación. Dejar el intercambio entre dos jugadores para una etapa posterior.
 - [ ] Prioridad baja. Forzar dos confirmaciones seguidas y ejecutar `MatchPresence.Update` en orden inverso. Verificar que se conserven la fase, los participantes y las conexiones vigentes.
 - [ ] Revisar el efecto de `ChangeTracker.Clear()` en el contexto compartido de `MatchBroadcaster` y el costo de releer el tablero después de cada jugada.
 - [ ] Evaluar el envío de `ConnectedUsersCountUpdated` mientras se mantiene el semáforo de presencia global.

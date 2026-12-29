@@ -7,6 +7,7 @@ using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.DTOs;
 using GameHub.Application.Matches.Mappers;
 using GameHub.Application.Matches.Queries;
+using GameHub.Application.Realtime;
 using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.Data;
@@ -18,7 +19,8 @@ public sealed class MatchService(
     ConfigurationValueValidatorFactory validatorFactory,
     IServiceProvider serviceProvider,
     IPasswordHasher<Game> passwordHasher,
-    MatchLifecycleService lifecycle)
+    MatchLifecycleService lifecycle,
+    MatchPresence presence)
 {
     public async Task<(PagedResult<MatchResponse>? Page, string? Error)> ListMatchesAsync(
         PageRequest page, MatchFilter filter, int userId, CancellationToken cancellationToken)
@@ -40,6 +42,18 @@ public sealed class MatchService(
         return match is null
             ? MatchOperationResult.Failure(MatchError.MatchNotFound)
             : MatchOperationResult.FromMatch(match, userId);
+    }
+
+    public async Task<MatchReconnectStatus?> GetReconnectStatusAsync(
+        int matchId, int userId, CancellationToken cancellationToken)
+    {
+        var participantId = await context.Participants
+            .Where(p => p.MatchId == matchId && p.UserId == userId && p.Type == ParticipantType.Player
+                && p.AbandonedAt == null && p.Match.Status == MatchStatus.Started)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return participantId is int id ? presence.GetReconnectStatus(matchId, id) : null;
     }
 
     public async Task<MatchOperationResult> CreateCustomMatchAsync(

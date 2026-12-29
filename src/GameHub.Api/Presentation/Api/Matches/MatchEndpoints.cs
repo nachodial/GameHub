@@ -28,6 +28,14 @@ public static class MatchEndpoints
             MatchService service, CancellationToken cancellationToken)
             => ToHttpResult(await service.GetMatchAsync(matchId, principal.GetUserId(), cancellationToken)));
 
+        group.MapGet("/{matchId:int}/reconnect-status", async (int matchId, ClaimsPrincipal principal,
+            HttpResponse response, MatchService service, CancellationToken cancellationToken) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            var status = await service.GetReconnectStatusAsync(matchId, principal.GetUserId(), cancellationToken);
+            return status is null ? Results.NotFound() : Results.Ok(status);
+        });
+
         group.MapPost("/custom", async (CreateCustomMatchRequest request, ClaimsPrincipal principal,
             MatchService service, CancellationToken cancellationToken)
             => ToHttpResult(await service.CreateCustomMatchAsync(request, principal.GetUserId(), cancellationToken), created: true))

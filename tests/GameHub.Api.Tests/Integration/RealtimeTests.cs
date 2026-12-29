@@ -1,5 +1,6 @@
 namespace GameHub.Tests.Integration;
 
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using System.Threading.Channels;
 using GameHub.Application.Auth.Services;
 using GameHub.Application.GameEngines;
 using GameHub.Application.Matches.DTOs;
+using GameHub.Application.Realtime;
 using GameHub.Application.Realtime.Contracts;
 using GameHub.Domain.Constants;
 using GameHub.Domain.Entities;
@@ -273,18 +275,28 @@ public class RealtimeTests : IAsyncLifetime
         await other.StartAsync(Cancellation);
         await NextAsync(first);
         await NextAsync(second);
+        var statusUrl = $"/api/matches/{room.Id}/reconnect-status";
+        using var outsider = await GuestAsync();
+        using var forbidden = await outsider.GetAsync(statusUrl, Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, forbidden.StatusCode);
         await other.StopAsync(Cancellation);
         _clock.Advance(61);
         await a.InvokeAsync("RequestSnapshot", Cancellation);
         await NextAsync(first);
         Assert.False(offline.TryRead(out _));
+        Assert.Null((await _owner.GetFromJsonAsync<MatchReconnectStatus>(statusUrl, Cancellation))!.RemainingMs);
 
         await a.StopAsync(Cancellation);
         var disconnected = await NextAsync(offline);
         Assert.Equal(room.CreatorUserId, disconnected.GetProperty("userId").GetInt32());
+        Assert.Equal(new MatchReconnectStatus(60000, 60000),
+            await _owner.GetFromJsonAsync<MatchReconnectStatus>(statusUrl, Cancellation));
         _clock.Advance(59);
+        Assert.Equal(new MatchReconnectStatus(60000, 1000),
+            await _owner.GetFromJsonAsync<MatchReconnectStatus>(statusUrl, Cancellation));
         await a.StartAsync(Cancellation);
         await NextAsync(first);
+        Assert.Null((await _owner.GetFromJsonAsync<MatchReconnectStatus>(statusUrl, Cancellation))!.RemainingMs);
         Assert.Equal(disconnected.GetRawText(), (await NextAsync(online)).GetRawText());
         await a.StopAsync(Cancellation);
         await NextAsync(offline);
@@ -294,6 +306,8 @@ public class RealtimeTests : IAsyncLifetime
         Assert.Equal(1, final.GetProperty("result").GetProperty("winnerSeats")[0].GetInt32());
         var detail = await DetailAsync(room.Id);
         Assert.NotNull(detail.Participants.Single(player => player.Seat == 2).AbandonedAt);
+        using var expired = await _owner.GetAsync(statusUrl, Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
     }
 
     [Fact]

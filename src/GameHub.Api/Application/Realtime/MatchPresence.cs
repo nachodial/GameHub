@@ -11,6 +11,8 @@ public sealed class DisconnectOptions
     public TimeSpan Started { get; init; } = TimeSpan.FromMinutes(1);
 }
 
+public sealed record MatchReconnectStatus(double GracePeriodMs, double? RemainingMs);
+
 public enum ConnectionChange { Unchanged, Reconnected, Expired }
 
 // Una sola instancia de API. La presencia pertenece al asiento ocupado en una fase
@@ -90,6 +92,21 @@ public sealed class MatchPresence(TimeProvider clock, IOptions<DisconnectOptions
 
             player.Deadline = Deadline(room.Status);
             return true;
+        }
+    }
+
+    public MatchReconnectStatus? GetReconnectStatus(int matchId, int participantId)
+    {
+        lock (_gate)
+        {
+            if (!_rooms.TryGetValue(matchId, out var room) || room.Status != MatchStatus.Started ||
+                !room.Players.TryGetValue(participantId, out var player))
+                return null;
+
+            var remainingMs = player.Deadline is { } deadline
+                ? Math.Max(0, (deadline - clock.GetUtcNow()).TotalMilliseconds)
+                : (double?)null;
+            return new MatchReconnectStatus(options.Value.Started.TotalMilliseconds, remainingMs);
         }
     }
 
