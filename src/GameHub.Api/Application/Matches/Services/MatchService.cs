@@ -44,6 +44,18 @@ public sealed class MatchService(
             : MatchOperationResult.FromMatch(match, userId);
     }
 
+    public async Task<MatchOperationResult> PreviewInvitationAsync(
+        string joinCode, int userId, CancellationToken cancellationToken)
+    {
+        var match = await context.Matches.AsNoTracking().WithDetails().AsSplitQuery()
+            .SingleOrDefaultAsync(item => item.JoinCode == joinCode && item.Status == MatchStatus.Pending,
+                cancellationToken);
+
+        return match is null
+            ? MatchOperationResult.Failure(MatchError.MatchNotFound)
+            : new MatchOperationResult(MatchMapper.ToResponse(match, userId) with { JoinCode = null }, null);
+    }
+
     public async Task<MatchReconnectStatus?> GetReconnectStatusAsync(
         int matchId, int userId, CancellationToken cancellationToken)
     {

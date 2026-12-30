@@ -46,6 +46,13 @@ public static class MatchEndpoints
             => ToHttpResult(await service.JoinByIdAsync(matchId, request, principal.GetUserId(), cancellationToken)))
             .AddEndpointFilter<ValidationFilter<JoinMatchRequest>>();
 
+        group.MapGet("/invitations/{joinCode}", async (string joinCode, ClaimsPrincipal principal,
+            HttpResponse response, MatchService service, CancellationToken cancellationToken) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            return ToHttpResult(await service.PreviewInvitationAsync(joinCode, principal.GetUserId(), cancellationToken));
+        });
+
         group.MapPost("/join-by-code/{joinCode}", async (string joinCode, JoinMatchRequest request, ClaimsPrincipal principal,
             MatchParticipationService service, CancellationToken cancellationToken)
             => ToHttpResult(await service.JoinByCodeAsync(joinCode, request, principal.GetUserId(), cancellationToken)))

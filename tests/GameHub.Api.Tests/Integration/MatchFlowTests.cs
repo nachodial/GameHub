@@ -324,7 +324,16 @@ public partial class MatchFlowTests : IAsyncLifetime
         await using var context = _database.NewContext();
         Assert.False(await context.Matches.ApplySearch(room.JoinCode).AnyAsync(Cancellation));
 
+        var preview = (await matches.PreviewInvitationAsync(room.JoinCode, _secondId, Cancellation)).Response!;
+        Assert.Equal(room.Id, preview.Id);
+        Assert.Equal(MatchStatus.Pending, preview.Status);
+        Assert.Single(preview.Participants);
+        Assert.Null(preview.JoinCode);
+        Assert.Null(preview.Revision);
+        Assert.Single((await matches.GetMatchAsync(room.Id, _ownerId, Cancellation)).Response!.Participants);
+
         var started = await admissions.JoinByCodeAsync(room.JoinCode, JoinPlayer, _secondId, Cancellation);
+        Assert.Equal(MatchError.MatchNotFound, (await matches.PreviewInvitationAsync(room.JoinCode, _secondId, Cancellation)).Error);
         Assert.Equal(MatchStatus.Started, started.Response!.Status);
         Assert.Equal(1, started.Response.Revision);
         Assert.Equal(1, started.Response.Participants.Single(player => player.UserId == _secondId).Seat);
