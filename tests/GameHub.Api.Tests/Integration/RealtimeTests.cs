@@ -15,6 +15,8 @@ using GameHub.Domain.Entities;
 using GameHub.Domain.Enums;
 using GameHub.Infrastructure.RealTime;
 using GameHub.Tests.Infrastructure;
+using GameHub.Tests.Infrastructure.ConnectFourV2;
+using GameHub.Infrastructure.Data;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -24,7 +26,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-public class RealtimeTests : IAsyncLifetime
+public partial class RealtimeTests : IAsyncLifetime
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
     private readonly string _key = Guid.NewGuid().ToString("N");
@@ -36,7 +38,7 @@ public class RealtimeTests : IAsyncLifetime
     private HttpClient _guest = null!;
     private int _gameId;
 
-    private sealed class Server(TestDb database, ManualClock clock, string key) : WebApplicationFactory<Program>
+    private sealed class Server(TestDb database, ManualClock clock, string key, bool enableMoveHistory = false) : WebApplicationFactory<Program>
     {
         protected override IHost CreateHost(IHostBuilder builder)
         {
@@ -52,6 +54,13 @@ public class RealtimeTests : IAsyncLifetime
                 {
                     Assert.Equal(database.ConnectionString, context.Configuration.GetConnectionString("Postgres"));
                     services.AddSingleton<TimeProvider>(clock);
+                    if (enableMoveHistory)
+                    {
+                        services.AddScoped<AppDbContext, MoveHistoryContext>();
+                        foreach (var version in new[] { 2, 3 })
+                            services.AddKeyedScoped<IInternalGame, MoveHistoryGame>(
+                                new GameEngineKey(GameModuleKeys.ConnectFour, version));
+                    }
                     services.AddKeyedScoped<IInternalGame>(new GameEngineKey("test", 1), (_, _) => new FakeInternalGame());
                 });
             return base.CreateHost(builder);

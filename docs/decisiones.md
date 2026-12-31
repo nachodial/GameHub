@@ -32,6 +32,8 @@ El catálogo reúne las definiciones de juegos que administra la plataforma. El 
 | `(GameModule, EngineVersion)` | Clave de la implementación compatible. Varias revisiones del catálogo pueden compartirla. |
 | `Match.Revision` | Versión del estado jugable de una partida concreta. |
 
+**Cada motor elige su formato de persistencia.** Connect Four v1 guarda su tablero en `connect_four_s1.instances`. Si cambia la representación de forma incompatible, el motor nuevo puede mapear otras tablas dentro de la misma base PostgreSQL. Una versión compatible puede reutilizar un esquema existente. Las migraciones crean esas estructuras antes de activar el motor en el catálogo. El motor y el hub comparten el contexto de la operación para confirmar el estado interno, la revisión y el resultado en una sola transacción. Las versiones anteriores siguen disponibles mientras se necesiten para jugar o consultar tableros finales.
+
 **La sala fija sus reglas al crearse.** Se conservan módulo, ambas versiones, cupos, duración heredada y valores efectivos. Así, ocultar el juego, editar sus definiciones o retirar opciones solo afecta a salas nuevas, incluso si las anteriores siguen esperando jugadores.
 
 - El catálogo puede incluir un juego sin motor disponible. Crear una sala exige un juego visible con motor interno compatible. Las partidas existentes requieren su versión exacta, también para leer un tablero final. Si falta, la operación que la necesita falla y la partida queda intacta.

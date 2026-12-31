@@ -8,6 +8,7 @@ public class ConnectFourInstanceConfig : IEntityTypeConfiguration<ConnectFourIns
 {
     public void Configure(EntityTypeBuilder<ConnectFourInstance> builder)
     {
+        builder.ToTable("instances", "connect_four_s1");
         builder.HasKey(c => c.MatchId);
         builder.HasOne(c => c.Match)
             .WithOne()

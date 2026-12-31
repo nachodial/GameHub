@@ -300,7 +300,7 @@ namespace GameHub.Api.Migrations
 
                     b.HasKey("MatchId");
 
-                    b.ToTable("ConnectFourInstances");
+                    b.ToTable("instances", "connect_four_s1");
                 });
 
             modelBuilder.Entity("GameHub.Domain.Entities.LoginToken", b =>

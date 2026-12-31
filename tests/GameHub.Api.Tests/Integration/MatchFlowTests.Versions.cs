@@ -12,6 +12,34 @@ using Microsoft.Extensions.DependencyInjection;
 public partial class MatchFlowTests
 {
     [Fact]
+    public async Task ConnectFourStorageSchema_RoundTripPreservesPlayedBoardAndMatchForeignKey()
+    {
+        var room = await CreateRoomAsync();
+        await JoinRoomAsync(room.Id, _secondId);
+        await PlayMoveAsync(room.Id, _secondId, 3);
+
+        await using var context = _database.NewContext();
+        await context.Database.MigrateAsync("SeparateEngineVersion", Cancellation);
+        var originalId = await context.Database.SqlQuery<int>(
+            $"""SELECT "MatchId" AS "Value" FROM public."ConnectFourInstances" """).SingleAsync(Cancellation);
+        Assert.Equal(room.Id, originalId);
+
+        await context.Database.MigrateAsync(Cancellation);
+        var board = await context.ConnectFourInstances.SingleAsync(Cancellation);
+        Assert.Equal(room.Id, board.MatchId);
+        Assert.Equal(1, board.BoardState[5][3]);
+        Assert.Equal(2, (await context.Matches.SingleAsync(Cancellation)).Revision);
+        var hasCascade = await context.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT FROM pg_constraint
+                WHERE conrelid = 'connect_four_s1.instances'::regclass
+                  AND confrelid = 'public."Matches"'::regclass
+                  AND contype = 'f' AND confdeltype = 'c') AS "Value"
+            """).SingleAsync(Cancellation);
+        Assert.True(hasCascade);
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync(Cancellation));
+    }
+
+    [Fact]
     public async Task UpdateGame_WhenOnlyCatalogVersionChanges_BothRoomsUseSameEngine()
     {
         var original = await CreateRoomAsync();
